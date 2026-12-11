@@ -1,0 +1,743 @@
+openapi: 3.1.0
+info:
+  title: Naego API
+  version: "1.0.0"
+  description: >
+    Same-origin REST API for Naego, under /api/v1. This file is generated from
+    the Zod schemas in lib/schemas/ via zod-openapi; edit the schemas, not this
+    file, once code exists. See docs/API.md for conventions and examples.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: naego_access
+  parameters:
+    page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    pageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    sort:
+      name: sort
+      in: query
+      schema: { type: string }
+    ifMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: { type: string }
+      description: The resource's current version, as a string.
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string }
+  schemas:
+    Money:
+      type: string
+      pattern: "^[0-9]+$"
+      description: Minor units (kobo), as a decimal string.
+      example: "15000000"
+    ProblemDetails:
+      type: object
+      required: [type, title, status, requestId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        requestId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              message: { type: string }
+    Pagination:
+      type: object
+      required: [items, total, page, pageSize]
+      properties:
+        items: { type: array, items: {} }
+        total: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [Admin, Viewer] }
+        isActive: { type: boolean }
+        mustChangePassword: { type: boolean }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+    Fund:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        institution: { type: string, nullable: true }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        style: { type: string, enum: [PooledSavings, SharedWallet] }
+        startDate: { type: string, format: date }
+        status: { type: string, enum: [Active, Archived] }
+        settings:
+          type: object
+          properties:
+            allowEarmarks: { type: boolean }
+            allowObligations: { type: boolean }
+            attributeInterest: { type: boolean }
+            allowOverdraft: { type: boolean }
+            categories: { type: array, items: { type: string } }
+        version: { type: integer }
+    Contributor:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fundId: { type: string, format: uuid }
+        displayName: { type: string }
+        userId: { type: string, format: uuid, nullable: true }
+        color: { type: string }
+        monthlyTarget: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        isActive: { type: boolean }
+    Transaction:
+      type: object
+      required: [id, fundId, type, amount, valueDate, version]
+      properties:
+        id: { type: string, format: uuid }
+        fundId: { type: string, format: uuid }
+        type:
+          type: string
+          enum: [OpeningBalance, Contribution, Interest, Withdrawal, EarmarkDeposit, EarmarkRelease, Adjustment]
+        amount: { $ref: "#/components/schemas/Money" }
+        direction: { type: string, enum: [Credit, Debit], nullable: true }
+        valueDate: { type: string, format: date }
+        dateApproximate: { type: boolean }
+        contributorId: { type: string, format: uuid, nullable: true }
+        earmarkId: { type: string, format: uuid, nullable: true }
+        category: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+        reference: { type: string, nullable: true }
+        attachmentKey: { type: string, nullable: true }
+        version: { type: integer }
+    Earmark:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fundId: { type: string, format: uuid }
+        ownerContributorId: { type: string, format: uuid }
+        name: { type: string }
+        targetAmount: { allOf: [{ $ref: "#/components/schemas/Money" }], nullable: true }
+        dueDate: { type: string, format: date, nullable: true }
+        status: { type: string, enum: [Open, Closed] }
+    Obligation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fundId: { type: string, format: uuid }
+        debtorContributorId: { type: string, format: uuid }
+        creditorContributorId: { type: string, format: uuid, nullable: true }
+        amount: { $ref: "#/components/schemas/Money" }
+        reason: { type: string }
+        incurredOn: { type: string, format: date }
+        dueDate: { type: string, format: date, nullable: true }
+        status: { type: string, enum: [Open, PartiallySettled, Settled] }
+    AnalyticsResponse:
+      type: object
+      properties:
+        kpis:
+          type: object
+          properties:
+            accountBalance: { $ref: "#/components/schemas/Money" }
+            corePot: { $ref: "#/components/schemas/Money" }
+            totalContributed: { $ref: "#/components/schemas/Money" }
+            interestEarned: { $ref: "#/components/schemas/Money" }
+            effectiveYield: { type: number }
+            parkedInEarmarks: { $ref: "#/components/schemas/Money" }
+            earmarkCount: { type: integer }
+            openObligationsToFund: { $ref: "#/components/schemas/Money" }
+            openObligationsBetweenContributors: { $ref: "#/components/schemas/Money" }
+        charts: { type: object, description: "One series array per chart CH-1..CH-7, see docs/PRD.md section 8" }
+        contributors:
+          type: array
+          items:
+            type: object
+            properties:
+              contributorId: { type: string, format: uuid }
+              displayName: { type: string }
+              total: { $ref: "#/components/schemas/Money" }
+              sharePercent: { type: number }
+              count: { type: integer }
+              average: { $ref: "#/components/schemas/Money" }
+              largest: { type: object, properties: { amount: { $ref: "#/components/schemas/Money" }, date: { type: string, format: date } } }
+              smallest: { type: object, properties: { amount: { $ref: "#/components/schemas/Money" }, date: { type: string, format: date } } }
+              lastPaymentDate: { type: string, format: date, nullable: true }
+              monthsWithNoPayment: { type: integer }
+              attributedInterest: { $ref: "#/components/schemas/Money" }
+              owes: { $ref: "#/components/schemas/Money" }
+              owed: { $ref: "#/components/schemas/Money" }
+        insights:
+          type: array
+          items: { type: string }
+    AuditLogEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        actorUserId: { type: string, format: uuid, nullable: true }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid, nullable: true }
+        fundId: { type: string, format: uuid, nullable: true }
+        beforeJson: { nullable: true }
+        afterJson: { nullable: true }
+        requestId: { type: string }
+  responses:
+    Problem:
+      description: Error response
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+paths:
+  /auth/login:
+    post:
+      summary: Sign in
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Signed in; sets naego_access and naego_refresh cookies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { user: { $ref: "#/components/schemas/User" } }
+        "401": { $ref: "#/components/responses/Problem" }
+  /auth/refresh:
+    post:
+      summary: Rotate the refresh token and issue a new access token
+      responses:
+        "200": { description: New access cookie set }
+        "401": { $ref: "#/components/responses/Problem" }
+  /auth/logout:
+    post:
+      summary: Revoke the current refresh token chain
+      responses:
+        "204": { description: Signed out }
+  /auth/change-password:
+    post:
+      summary: Change the signed-in user's password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string }
+      responses:
+        "204": { description: Password changed }
+        "400": { $ref: "#/components/responses/Problem" }
+  /users:
+    get:
+      summary: List users (Admin)
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+      responses:
+        "200":
+          description: Paged list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagination"
+                  - type: object
+                    properties: { items: { type: array, items: { $ref: "#/components/schemas/User" } } }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      summary: Create a user with a temporary password (Admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, displayName, role]
+              properties:
+                email: { type: string, format: email }
+                displayName: { type: string }
+                role: { type: string, enum: [Admin, Viewer] }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /users/{id}:
+    patch:
+      summary: Update role or active status (Admin, last-admin guard applies)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, enum: [Admin, Viewer] }
+                isActive: { type: boolean }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /funds:
+    get:
+      summary: List funds visible to the signed-in user
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+      responses:
+        "200":
+          description: Paged list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagination"
+                  - type: object
+                    properties: { items: { type: array, items: { $ref: "#/components/schemas/Fund" } } }
+    post:
+      summary: Create a fund (Admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Fund" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Fund" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /funds/{id}:
+    put:
+      summary: Update a fund (Admin, optimistic concurrency)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/ifMatch"
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Fund" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Fund" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /funds/{id}/archive:
+    post:
+      summary: Archive a fund (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Archived
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Fund" }
+  /funds/{id}/contributors:
+    get:
+      summary: List contributors (member)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: List
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Contributor" } }
+    post:
+      summary: Create a contributor (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Contributor" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Contributor" }
+  /funds/{id}/transactions:
+    get:
+      summary: List transactions (member), filtered and paginated
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+        - $ref: "#/components/parameters/sort"
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: contributorId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: type
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paged list with running balance
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagination"
+                  - type: object
+                    properties: { items: { type: array, items: { $ref: "#/components/schemas/Transaction" } } }
+    post:
+      summary: Create a transaction (Admin, idempotent)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Transaction" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /funds/{id}/transactions/{tid}:
+    put:
+      summary: Update a transaction (Admin, optimistic concurrency)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: tid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/ifMatch"
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Transaction" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      summary: Soft delete a transaction (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: tid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties: { reason: { type: string } }
+      responses:
+        "204": { description: Deleted }
+  /funds/{id}/transactions/{tid}/restore:
+    post:
+      summary: Restore a soft-deleted transaction (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: tid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Restored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+  /funds/{id}/transactions/import:
+    post:
+      summary: Import transactions from CSV, with an optional dry run (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: dryRun
+          in: query
+          schema: { type: boolean, default: true }
+      requestBody:
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        "200":
+          description: Row-level results; no writes if dryRun=true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        line: { type: integer }
+                        status: { type: string, enum: [ok, duplicate, error] }
+                        message: { type: string, nullable: true }
+  /funds/{id}/transactions/export:
+    get:
+      summary: Export transactions as CSV (member)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
+  /funds/{id}/earmarks:
+    get:
+      summary: List earmarks (member)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: List
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Earmark" } }
+    post:
+      summary: Create an earmark (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Earmark" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Earmark" }
+  /funds/{id}/obligations:
+    get:
+      summary: List obligations (member)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: List
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Obligation" } }
+    post:
+      summary: Create an obligation (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Obligation" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Obligation" }
+  /funds/{id}/obligations/{oid}/settlements:
+    post:
+      summary: Settle (partially or fully) an obligation against a transaction (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: oid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transactionId, amount]
+              properties:
+                transactionId: { type: string, format: uuid }
+                amount: { $ref: "#/components/schemas/Money" }
+      responses:
+        "200":
+          description: Updated obligation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Obligation" }
+  /funds/{id}/analytics:
+    get:
+      summary: Computed dashboard data (member)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: contributorId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Analytics
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalyticsResponse" }
+  /funds/{id}/reconciliations:
+    post:
+      summary: Save a reconciliation snapshot (Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asOfDate, statementBalance]
+              properties:
+                asOfDate: { type: string, format: date }
+                statementBalance: { $ref: "#/components/schemas/Money" }
+                note: { type: string, nullable: true }
+      responses:
+        "201": { description: Saved }
+  /audit-logs:
+    get:
+      summary: List activity (Admin sees all, Viewer sees own actions only)
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+        - name: fundId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: entityType
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paged list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagination"
+                  - type: object
+                    properties: { items: { type: array, items: { $ref: "#/components/schemas/AuditLogEntry" } } }
+  /health/live:
+    get:
+      summary: Process liveness
+      security: []
+      responses:
+        "200": { description: OK }
+  /health/ready:
+    get:
+      summary: Process + database readiness
+      security: []
+      responses:
+        "200": { description: OK }
+        "503": { description: Database unreachable }
