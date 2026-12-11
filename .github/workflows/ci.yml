@@ -34,3 +34,29 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm prisma generate
+
+      # Testcontainers starts and manages its own postgres:16 container
+      # per tests/integration/global-setup.ts; ubuntu-latest runners have
+      # Docker available by default, so no services: block is needed.
+      - name: Integration tests
+        run: pnpm test:integration

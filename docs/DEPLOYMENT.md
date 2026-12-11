@@ -20,7 +20,8 @@ Naego deploys as one Next.js app on Vercel, with Neon PostgreSQL (via the Vercel
 4. From the Vercel project's Storage tab, add **Vercel Blob**, private by default. This injects `BLOB_READ_WRITE_TOKEN`.
 5. Add the remaining environment variables (below) in Vercel's project settings, for Production and Preview separately where values differ (e.g. `ADMIN_EMAIL`).
 6. Set the build command to `prisma migrate deploy && next build` (see §4), and the install command to `pnpm install`.
-7. Add Vercel Cron via `vercel.json` (see §5); no separate setup step is needed beyond committing that file.
+7. After the first successful deploy (so the tables exist), run `psql "$DATABASE_URL_UNPOOLED" -f prisma/grants.sql` once to create the `naego_app`/`naego_migrator` roles and their grants (`docs/DATA-MODEL.md` §6). Then set a password for `naego_app` and rebuild `DATABASE_URL` (the pooled one) to connect as that role instead of Neon's default owner role, so the running app genuinely can't do more than `naego_app` is granted; see `docs/RUNBOOK.md`. Re-run `grants.sql` (it's idempotent) after any migration that adds a new table, so that table gets the same narrow treatment as the others.
+8. Add Vercel Cron via `vercel.json` (see §5); no separate setup step is needed beyond committing that file.
 
 ## 3. Environment variables
 

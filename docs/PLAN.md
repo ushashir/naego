@@ -27,11 +27,11 @@ This is the implementation order for Phase 2. Each PR is built, tested, and revi
 
 ## PR 2: Schema and seed
 
-**Scope:** full `prisma/schema.prisma` per `docs/DATA-MODEL.md`; a SQL migration adding the CHECK constraints from §4; `prisma/grants.sql` creating `naego_app`/`naego_migrator` with the grants from §6; the soft-delete and audit Prisma extensions (ADR 0006); `prisma/seed.ts` implementing the two seeded funds from `docs/PRD.md` §10, behind the `SEED_RENT_EARMARK` flag.
+**Scope:** full `prisma/schema.prisma` per `docs/DATA-MODEL.md`; a SQL migration adding the CHECK constraints from §4; `prisma/grants.sql` creating `naego_app`/`naego_migrator` with the grants from §6; the soft-delete Prisma extension and the `recordAudit()` helper (ADR 0006); `prisma/seed.ts` implementing the two seeded funds from `docs/PRD.md` §10, behind the `SEED_RENT_EARMARK` flag.
 
 **Files touched:** `prisma/schema.prisma`, `prisma/migrations/*`, `prisma/grants.sql`, `prisma/seed.ts`, `lib/db.ts`.
 
-**Tests:** integration tests (Testcontainers) for: each transaction-type CHECK constraint (one test per type, asserting a malformed row is rejected); the soft-delete extension hides deleted rows from a default query and shows them with `withDeleted()`; the audit extension writes a row for a create/update/delete, in the same transaction; the `naego_app` role cannot `UPDATE`/`DELETE` `AuditLog`.
+**Tests:** integration tests (Testcontainers) for: each transaction-type CHECK constraint (one test per type, asserting a malformed row is rejected); the soft-delete extension hides deleted rows from a default query and shows them when the caller's `where` names `deletedAt` explicitly; `recordAudit()` writes a row for a create/update/delete, and rolls back together with the write when the surrounding transaction aborts; the `naego_app` role cannot `UPDATE`/`DELETE` `AuditLog`.
 
 **Docs:** `docs/DATA-MODEL.md` kept in sync with the actual migration SQL if anything had to change during implementation.
 

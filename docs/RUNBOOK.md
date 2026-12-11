@@ -38,6 +38,7 @@ There is no self-service reset (AUTH-7 is P2, not built in v1). To reset:
 - **`JWT_SECRET`**: rotating this invalidates every signed-in session immediately (every access and refresh token fails verification). Do this only when necessary (suspected leak), and warn users they'll need to sign in again. Set the new value in Vercel, redeploy.
 - **`CRON_SECRET`**: rotate any time; update the value in Vercel. The next cron run picks it up. No user impact.
 - **`DATABASE_URL` / `DATABASE_URL_UNPOOLED`**: only change these if rotating the Neon password itself (via the Neon dashboard or the Vercel Marketplace integration's own rotation flow); update both Vercel env vars together, since migrations use the unpooled one and runtime uses the pooled one.
+- **`naego_app`'s own password** (set once, per `docs/DEPLOYMENT.md` §2 step 7, not a Vercel env var by that name): `ALTER ROLE naego_app WITH PASSWORD '<new password>';` against the database, then update `DATABASE_URL` in Vercel to that new password and redeploy. Rotate this if it's ever suspected to have leaked; it only grants what `prisma/grants.sql` grants (no access to `AuditLog` beyond insert/select), so a leak here is far less serious than a leak of the migrator credentials.
 - **`ADMIN_PASSWORD`**: only used once, by the seed script, to create the first admin. After that, change the admin's password through the normal change-password flow, not by changing this env var (changing it after the fact has no effect on an existing user).
 
 ## Restore from backup

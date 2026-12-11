@@ -18,7 +18,7 @@ flowchart TD
 | Layer | Tool | What it covers | What it does not cover |
 | --- | --- | --- | --- |
 | Unit | Vitest | `lib/money.ts` (parse/format/"100k" shortcut), Zod schema edge cases, balance/share formula functions in isolation, insight-text generation | Anything that touches a real database or a real HTTP request |
-| Integration | Vitest + Testcontainers PostgreSQL | Route handlers end to end against a real Postgres (migrations applied, seed fixtures loaded); the Prisma soft-delete and audit extensions; the analytics `$queryRaw`; the `naego_app` role's grants (e.g. that it cannot `UPDATE` `AuditLog`) | Browser rendering, visual layout |
+| Integration | Vitest + Testcontainers PostgreSQL | Route handlers end to end against a real Postgres (migrations applied, seed fixtures loaded); the Prisma soft-delete extension and the `recordAudit()` helper; the analytics `$queryRaw`; the `naego_app` role's grants (e.g. that it cannot `UPDATE` `AuditLog`) | Browser rendering, visual layout |
 | E2E | Playwright | The golden paths a user actually clicks through: sign in, create a transaction, see the dashboard update, hit a 403 as a viewer, see a 409 on a stale edit | Exhaustive business-rule edge cases (covered at the integration layer instead, where it's cheaper to set up) |
 
 ## 2. Testcontainers setup

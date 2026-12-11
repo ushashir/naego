@@ -97,7 +97,8 @@ app/
   api/v1/                  REST route handlers (one folder per resource)
   api/cron/cleanup/        daily job: expire idempotency keys, old sign-in attempts
 lib/
-  db.ts                    Prisma client: Neon adapter, soft-delete + audit extensions
+  db.ts                    Prisma client: Neon adapter + soft-delete extension
+  db/                       soft-delete-extension.ts, audit.ts (recordAudit), audit-context.ts
   auth/                    tokens, argon2, session, requireAdmin, requireFundMember
   schemas/                 Zod schemas, shared by forms and handlers
   analytics/               analytics SQL + response mapping
@@ -123,7 +124,7 @@ Every handler and server action starts with `requireAdmin()` or `requireFundMemb
 
 ### 5.2 Audit logging
 
-A Prisma client extension wraps every mutating query. On write, it computes the before/after JSON (fetching the row's previous state first when needed) and inserts an `AuditLog` row in the same `$transaction` as the write itself, so neither can succeed without the other. See ADR 0006 and `docs/DATA-MODEL.md` §6.
+`lib/db/audit.ts` exports `recordAudit(tx, ...)`. A route handler or server action calls it explicitly, passing the same `tx` handle it just wrote with, inside its own `prisma.$transaction(async (tx) => { ...; await recordAudit(tx, ...) })`, so the write and its audit row either both commit or neither does. A fully-automatic client extension was tried first and rejected after testing showed it could not guarantee that same-transaction behavior; see ADR 0006 and `docs/DATA-MODEL.md` §6.
 
 ### 5.3 Idempotency
 

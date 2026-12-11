@@ -337,7 +337,7 @@ The "balance cannot go below zero" rule (TXN-7) and the "earmark must be at zero
 
 ## 5. Soft delete
 
-A Prisma client extension intercepts `delete` and `deleteMany` on soft-deletable models and rewrites them to an `update` that sets `deletedAt`, `deletedBy`, `deleteReason`. It intercepts every read operation to add `deletedAt: null` to the `where` clause, unless the caller explicitly opts in with `withDeleted()`. Restoring a transaction (TXN-3) is a normal update that clears those three columns, logged like any other update.
+A Prisma client extension (`lib/db/soft-delete-extension.ts`) intercepts every operation that takes a `where` on a soft-deletable model, and merges `deletedAt: null` into it, unless the caller's `where` already names `deletedAt` explicitly. A soft delete or restore is not a separate operation the extension recognizes; it is a plain `update()` the handler calls directly, setting (delete) or clearing (restore) `deletedAt`/`deletedBy`/`deleteReason`, exactly as shown in `docs/FLOWS.md` §5. To read a soft-deleted row (e.g. to restore it), the caller's `where` includes `deletedAt: { not: null }`, which is itself the explicit filter that makes the extension leave that query alone.
 
 ## 6. Database roles and grants
 

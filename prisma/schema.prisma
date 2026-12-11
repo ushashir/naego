@@ -1,12 +1,326 @@
-// Minimal schema for PR 1 (skeleton). The full data model from
-// docs/DATA-MODEL.md lands in PR 2.
+// Full schema per docs/DATA-MODEL.md. CHECK constraints (section 4) and
+// database roles/grants (section 6) are not expressible here; they are
+// added by a hand-written migration and prisma/grants.sql respectively.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DATABASE_URL_UNPOOLED")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DATABASE_URL_UNPOOLED")
+  extensions = [citext]
+}
+
+enum Role {
+  Admin
+  Viewer
+}
+
+enum FundStyle {
+  PooledSavings
+  SharedWallet
+}
+
+enum FundStatus {
+  Active
+  Archived
+}
+
+enum EarmarkStatus {
+  Open
+  Closed
+}
+
+enum TransactionType {
+  OpeningBalance
+  Contribution
+  Interest
+  Withdrawal
+  EarmarkDeposit
+  EarmarkRelease
+  Adjustment
+}
+
+enum AdjustmentDirection {
+  Credit
+  Debit
+}
+
+enum ObligationStatus {
+  Open
+  PartiallySettled
+  Settled
+}
+
+model User {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  email              String    @unique @db.Citext
+  passwordHash       String
+  role               Role      @default(Viewer)
+  isActive           Boolean   @default(true)
+  mustChangePassword Boolean   @default(true)
+  failedAttempts     Int       @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.Uuid
+
+  refreshTokens   RefreshToken[]
+  fundMemberships FundMember[]
+  contributors    Contributor[]  @relation("ContributorUser")
+
+  @@map("User")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id])
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @unique @db.Uuid
+  replacedBy   RefreshToken? @relation("TokenChain", fields: [replacedById], references: [id])
+  replacedFrom RefreshToken? @relation("TokenChain")
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("RefreshToken")
+}
+
+model Fund {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  name         String
+  institution  String?
+  currency     String     @default("NGN") @db.Char(3)
+  style        FundStyle
+  startDate    DateTime   @db.Date
+  status       FundStatus @default(Active)
+  settings     Json       @default("{}")
+  version      Int        @default(1)
+
+  createdAt    DateTime  @default(now())
+  createdBy    String?   @db.Uuid
+  updatedAt    DateTime  @updatedAt
+  updatedBy    String?   @db.Uuid
+  deletedAt    DateTime?
+  deletedBy    String?   @db.Uuid
+  deleteReason String?
+
+  members         FundMember[]
+  contributors    Contributor[]
+  earmarks        Earmark[]
+  transactions    Transaction[]
+  obligations     Obligation[]
+  reconciliations Reconciliation[]
+
+  @@map("Fund")
+}
+
+model FundMember {
+  fundId String @db.Uuid
+  fund   Fund   @relation(fields: [fundId], references: [id])
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+
+  @@id([fundId, userId])
+  @@map("FundMember")
+}
+
+model Contributor {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  fundId        String   @db.Uuid
+  fund          Fund     @relation(fields: [fundId], references: [id])
+  displayName   String
+  userId        String?  @db.Uuid
+  user          User?    @relation("ContributorUser", fields: [userId], references: [id])
+  color         String
+  monthlyTarget BigInt?
+  isActive      Boolean  @default(true)
+
+  createdAt    DateTime  @default(now())
+  createdBy    String?   @db.Uuid
+  updatedAt    DateTime  @updatedAt
+  updatedBy    String?   @db.Uuid
+  deletedAt    DateTime?
+  deletedBy    String?   @db.Uuid
+  deleteReason String?
+
+  earmarksOwned         Earmark[]     @relation("EarmarkOwner")
+  transactions          Transaction[] @relation("TransactionContributor")
+  obligationsAsDebtor   Obligation[]  @relation("ObligationDebtor")
+  obligationsAsCreditor Obligation[]  @relation("ObligationCreditor")
+
+  @@unique([fundId, displayName])
+  @@map("Contributor")
+}
+
+model Earmark {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  fundId             String        @db.Uuid
+  fund               Fund          @relation(fields: [fundId], references: [id])
+  ownerContributorId String        @db.Uuid
+  ownerContributor   Contributor   @relation("EarmarkOwner", fields: [ownerContributorId], references: [id])
+  name               String
+  targetAmount       BigInt?
+  dueDate            DateTime?     @db.Date
+  status             EarmarkStatus @default(Open)
+
+  createdAt    DateTime  @default(now())
+  createdBy    String?   @db.Uuid
+  updatedAt    DateTime  @updatedAt
+  updatedBy    String?   @db.Uuid
+  deletedAt    DateTime?
+  deletedBy    String?   @db.Uuid
+  deleteReason String?
+
+  transactions Transaction[]
+
+  @@index([fundId])
+  @@map("Earmark")
+}
+
+model Transaction {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  fundId          String               @db.Uuid
+  fund            Fund                 @relation(fields: [fundId], references: [id])
+  type            TransactionType
+  amount          BigInt
+  direction       AdjustmentDirection?
+  valueDate       DateTime             @db.Date
+  dateApproximate Boolean              @default(false)
+  contributorId   String?              @db.Uuid
+  contributor     Contributor?         @relation("TransactionContributor", fields: [contributorId], references: [id])
+  earmarkId       String?              @db.Uuid
+  earmark         Earmark?             @relation(fields: [earmarkId], references: [id])
+  category        String?
+  note            String?
+  reference       String?
+  attachmentKey   String?
+  version         Int                  @default(1)
+
+  createdAt    DateTime  @default(now())
+  createdBy    String?   @db.Uuid
+  updatedAt    DateTime  @updatedAt
+  updatedBy    String?   @db.Uuid
+  deletedAt    DateTime?
+  deletedBy    String?   @db.Uuid
+  deleteReason String?
+
+  obligationSettlements ObligationSettlement[]
+
+  @@index([fundId, valueDate])
+  @@index([fundId, contributorId])
+  @@map("Transaction")
+}
+
+model Obligation {
+  id                     String           @id @default(uuid(7)) @db.Uuid
+  fundId                 String           @db.Uuid
+  fund                   Fund             @relation(fields: [fundId], references: [id])
+  debtorContributorId    String           @db.Uuid
+  debtorContributor      Contributor      @relation("ObligationDebtor", fields: [debtorContributorId], references: [id])
+  creditorContributorId  String?          @db.Uuid
+  creditorContributor    Contributor?     @relation("ObligationCreditor", fields: [creditorContributorId], references: [id])
+  amount                 BigInt
+  reason                 String
+  incurredOn             DateTime         @db.Date
+  dueDate                DateTime?        @db.Date
+  status                 ObligationStatus @default(Open)
+
+  createdAt    DateTime  @default(now())
+  createdBy    String?   @db.Uuid
+  updatedAt    DateTime  @updatedAt
+  updatedBy    String?   @db.Uuid
+  deletedAt    DateTime?
+  deletedBy    String?   @db.Uuid
+  deleteReason String?
+
+  settlements ObligationSettlement[]
+
+  @@map("Obligation")
+}
+
+model ObligationSettlement {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  obligationId  String      @db.Uuid
+  obligation    Obligation  @relation(fields: [obligationId], references: [id])
+  transactionId String      @db.Uuid
+  transaction   Transaction @relation(fields: [transactionId], references: [id])
+  amount        BigInt
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+
+  @@map("ObligationSettlement")
+}
+
+model Reconciliation {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  fundId           String   @db.Uuid
+  fund             Fund     @relation(fields: [fundId], references: [id])
+  asOfDate         DateTime @db.Date
+  statementBalance BigInt
+  computedBalance  BigInt
+  difference       BigInt
+  note             String?
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+
+  @@map("Reconciliation")
+}
+
+// Intentionally has no Prisma relations to User/Fund/etc: it references
+// entities loosely, by id, so archiving or deleting something it logged
+// about can never cascade into the audit trail. See docs/DATA-MODEL.md
+// section 1 and ADR 0006.
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  occurredAt  DateTime @default(now())
+  actorUserId String?  @db.Uuid
+  action      String
+  entityType  String
+  entityId    String?  @db.Uuid
+  fundId      String?  @db.Uuid
+  beforeJson  Json?
+  afterJson   Json?
+  ip          String?
+  userAgent   String?
+  requestId   String
+
+  @@index([fundId, occurredAt])
+  @@index([actorUserId, occurredAt])
+  @@map("AuditLog")
+}
+
+model IdempotencyKey {
+  key          String   @id
+  userId       String   @db.Uuid
+  requestHash  String
+  responseJson Json
+  expiresAt    DateTime
+
+  createdAt DateTime @default(now())
+
+  @@map("IdempotencyKey")
+}
+
+model SignInAttempt {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  ip          String
+  attemptedAt DateTime @default(now())
+
+  @@index([ip, attemptedAt])
+  @@map("SignInAttempt")
 }
