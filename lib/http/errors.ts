@@ -1,0 +1,40 @@
+/**
+ * Typed errors a route handler or server action can throw. handleError
+ * (in handle-error.ts) maps each to the Problem Details response described
+ * in docs/API.md section 1.
+ */
+export class AppError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly type: string,
+    message: string,
+    public readonly detail?: string,
+  ) {
+    super(message);
+    this.name = this.constructor.name;
+  }
+}
+
+export class UnauthorizedError extends AppError {
+  constructor(message = "Sign-in required.") {
+    super(401, "https://naego.app/problems/unauthorized", message);
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = "You don't have access to this.") {
+    super(403, "https://naego.app/problems/forbidden", message);
+  }
+}
+
+export class NotFoundError extends AppError {
+  constructor(message = "Not found.") {
+    super(404, "https://naego.app/problems/not-found", message);
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message: string, detail?: string) {
+    super(409, "https://naego.app/problems/conflict", message, detail);
+  }
+}

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Testing
+coverage/
+playwright-report/
+test-results/
+
+# Prisma
+prisma/generated/
+
+# Misc
+.DS_Store
+*.log
+.vercel
+*.tsbuildinfo

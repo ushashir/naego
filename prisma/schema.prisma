@@ -1,0 +1,12 @@
+// Minimal schema for PR 1 (skeleton). The full data model from
+// docs/DATA-MODEL.md lands in PR 2.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
