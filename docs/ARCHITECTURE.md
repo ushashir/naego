@@ -90,7 +90,8 @@ flowchart LR
 
 ```
 app/
-  (auth)/login/            sign-in, change password screens
+  (auth)/login/            sign-in screen
+  (auth)/account/change-password/  forced-on-first-login and voluntary password change
   (app)/                   signed-in area: home, funds, admin
   (app)/funds/[fundId]/    ledger, dashboard, earmarks, obligations, settings
   (app)/admin/             users, activity log
@@ -98,12 +99,12 @@ app/
   api/cron/cleanup/        daily job: expire idempotency keys, old sign-in attempts
 lib/
   db.ts                    Prisma client: Neon adapter + soft-delete extension
-  db/                       soft-delete-extension.ts, audit.ts (recordAudit), audit-context.ts
-  auth/                    tokens, argon2, session, requireAdmin, requireFundMember
+  db/                       soft-delete-extension.ts, audit.ts (recordAudit, recordRawAudit), audit-context.ts
+  auth/                    access-token.ts (Edge-safe), tokens.ts (adds node:crypto refresh-token helpers), password.ts, session.ts (requireAdmin, requireFundMember), rate-limit.ts, lockout.ts, cookie-names.ts
   schemas/                 Zod schemas, shared by forms and handlers
   analytics/               analytics SQL + response mapping
   money.ts                 kobo parse/format, "100k" shortcut parser
-  http/                    handleError (Problem Details), withIdempotency, withRequestId
+  http/                    handleError (Problem Details), withApiHandler (request id + audit context + error handling), withRequestId (health checks only), withIdempotency
 components/                UI and chart components (shadcn/ui, ECharts wrappers)
 prisma/                    schema.prisma, migrations, seed.ts
 tests/                     unit, integration, e2e
@@ -120,7 +121,11 @@ vercel.json                cron schedule
 
 Custom JWT auth (`jose`), Argon2id password hashes (`@node-rs/argon2`), a rotating refresh token in an HttpOnly cookie. See `docs/SECURITY.md` and `docs/FLOWS.md` for the sign-in, refresh-rotation and lockout sequences, and ADR 0005 for why this is custom rather than Auth.js.
 
-Every handler and server action starts with `requireAdmin()` or `requireFundMember(fundId)`, both in `lib/auth/`. These throw a typed error that `handleError` turns into a 401 or 403 Problem Details response.
+Every handler and server action starts with `requireAdmin()` or `requireFundMember(fundId)`, both in `lib/auth/session.ts`. These throw a typed error that `handleError` turns into a 401 or 403 Problem Details response. `mustChangePassword` is carried as a claim in the access token itself (not looked up from the database), so `middleware.ts` can redirect to `/account/change-password` without a database round trip on every navigation.
+
+`lib/auth/tokens.ts` splits its Edge-compatible half (`signAccessToken`/`verifyAccessToken`, built only on `jose`) into `lib/auth/access-token.ts`, which `middleware.ts` imports directly; `tokens.ts` itself re-exports those and adds the refresh-token helpers, which need `node:crypto` and so cannot run on the Edge runtime. Importing the combined module from `middleware.ts` fails the build (a real webpack error hit while building this), which is why the split exists. The two cookie names are themselves split out again into `lib/auth/cookie-names.ts`, with no other imports, so `middleware.ts` does not have to pull in `session.ts`'s dependency on `lib/db.ts` (Prisma) just to read a constant.
+
+Signing out (`POST /auth/logout`) revokes every refresh token the user currently holds, i.e. signs them out everywhere; v1 has no separate "this device only" logout.
 
 ### 5.2 Audit logging
 

@@ -6,6 +6,12 @@ This document shows, as sequence diagrams, how a request moves through Naego for
 
 ## 1. Sign-in and lockout
 
+The rate limit is checked by IP before anything else, and every call
+records one `SignInAttempt`, regardless of whether the email turns out
+to exist: counting only the "user not found" case, as an earlier draft
+of this diagram did, would do nothing to stop someone from
+brute-forcing many different email addresses from one IP.
+
 ```mermaid
 sequenceDiagram
   participant B as Browser
@@ -13,28 +19,26 @@ sequenceDiagram
   participant DB as Postgres
 
   B->>R: POST { email, password }
-  R->>DB: SELECT User WHERE email = ?
-  alt user not found or inactive
-    R->>DB: INSERT SignInAttempt
-    R->>DB: INSERT AuditLog (action=SignIn.failure)
-    R-->>B: 401 Problem Details
-  else user found
-    R->>DB: SELECT recent SignInAttempt count for this IP (last 1 min)
-    alt over rate limit
-      R-->>B: 429 Problem Details
-    else under rate limit
+  R->>DB: INSERT SignInAttempt (ip)
+  R->>DB: SELECT recent SignInAttempt count for this IP (last 1 min)
+  alt over rate limit
+    R-->>B: 429 Problem Details
+  else under rate limit
+    R->>DB: SELECT User WHERE email = ?
+    alt user not found or inactive
+      R->>DB: INSERT AuditLog (action=SignIn.failure, entityId=null)
+      R-->>B: 401 Problem Details (generic "incorrect email or password")
+    else user found
       alt lockedUntil in the future
+        R->>DB: INSERT AuditLog (action=SignIn.failure)
         R-->>B: 401 "account locked" Problem Details
       else not locked
         R->>R: argon2.verify(password, passwordHash)
         alt wrong password
-          R->>DB: UPDATE User SET failedAttempts += 1 (lockedUntil set if >= 5)
-          R->>DB: INSERT AuditLog (action=SignIn.failure)
-          R-->>B: 401 Problem Details
+          R->>DB: UPDATE User SET failedAttempts += 1 (lockedUntil set if >= 5), INSERT AuditLog (action=SignIn.failure), same transaction
+          R-->>B: 401 Problem Details (generic)
         else correct password
-          R->>DB: UPDATE User SET failedAttempts = 0, lastLoginAt = now()
-          R->>DB: INSERT RefreshToken
-          R->>DB: INSERT AuditLog (action=SignIn.success)
+          R->>DB: UPDATE User SET failedAttempts = 0, lastLoginAt = now(); INSERT RefreshToken; INSERT AuditLog (action=SignIn.success, actorUserId=user.id), same transaction
           R-->>B: 200 { user }, Set-Cookie naego_access, naego_refresh
         end
       end
@@ -53,15 +57,17 @@ sequenceDiagram
   B->>R: POST (naego_refresh cookie)
   R->>DB: SELECT RefreshToken WHERE tokenHash = hash(cookie)
   alt not found
-    R-->>B: 401
+    R-->>B: 401, clears cookies
   else found and revokedAt IS NOT NULL
     note over R,DB: the token was already rotated away: this is a reuse\nof an old token, a sign the refresh cookie was stolen
-    R->>DB: UPDATE RefreshToken SET revokedAt = now() WHERE userId = ? AND revokedAt IS NULL
+    R->>DB: UPDATE RefreshToken SET revokedAt = now() WHERE userId = ? AND revokedAt IS NULL; INSERT AuditLog (action=RefreshToken.reuseDetected), same transaction
     note over R,DB: revokes the whole chain, not just this token
-    R->>DB: INSERT AuditLog (action=RefreshToken.reuseDetected)
+    R-->>B: 401, clears cookies
+  else found, revokedAt IS NULL, but expiresAt has passed
     R-->>B: 401, clears cookies
   else found, not revoked, not expired
-    R->>DB: INSERT RefreshToken (new), UPDATE old SET revokedAt = now(), replacedById = new.id
+    R->>DB: SELECT User WHERE id = RefreshToken.userId
+    R->>DB: INSERT RefreshToken (new); UPDATE old SET revokedAt = now(), replacedById = new.id, same transaction
     R-->>B: 200, Set-Cookie naego_access (new), naego_refresh (new)
   end
 ```

@@ -39,13 +39,13 @@ This is the implementation order for Phase 2. Each PR is built, tested, and revi
 
 ## PR 3: Auth
 
-**Scope:** `/login`, `/account/change-password`; `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/change-password` route handlers; refresh rotation and reuse detection; lockout after 5 failed attempts; sign-in rate limiting (`SignInAttempt`); first-login forced password change; `middleware.ts` (redirect-only); `requireAdmin`/`requireFundMember` in `lib/auth/`; sign-in success/failure audit logging.
+**Scope:** `/login`, `/account/change-password`; `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/change-password` route handlers; refresh rotation and reuse detection; lockout after 5 failed attempts; sign-in rate limiting (`SignInAttempt`); first-login forced password change; `middleware.ts` (redirect-only); `requireAdmin`/`requireFundMember` in `lib/auth/`; sign-in success/failure audit logging. `/auth/logout` signs out of every session the user has (AUTH-6), not just the current one. `mustChangePassword` travels as an access-token claim so middleware can act on it without a database call. `withApiHandler` (`lib/http/`) combines request-id generation, audit-context setup (from the access cookie, best effort), and `handleError`, for every authenticated route handler from here on.
 
-**Files touched:** `app/(auth)/login/`, `app/(auth)/account/change-password/` (or wherever it's mounted), `app/api/v1/auth/*`, `lib/auth/*`, `middleware.ts`.
+**Files touched:** `app/(auth)/login/`, `app/(auth)/account/change-password/`, `app/api/v1/auth/*`, `lib/auth/*`, `lib/http/with-api-handler.ts`, `lib/schemas/auth.ts`, `middleware.ts`, `components/ui/{button,input,label}.tsx`.
 
-**Tests:** integration tests for the full sequence diagrams in `docs/FLOWS.md` §1–2 (success, wrong password, lockout, refresh rotation, reuse detection revokes the chain); unit tests for Argon2id wrapper functions and JWT sign/verify helpers.
+**Tests:** integration tests for the sequences in `docs/FLOWS.md` §1–2 (wrong password, lockout, success, refresh rotation, reuse detection revokes the chain, rate limiting), calling the same `lib/auth/*` + `lib/db/audit.ts` functions the route handlers call rather than the HTTP routes themselves: `lib/db.ts`'s Neon adapter cannot reach the Testcontainers database (confirmed by hand), so there is no way to exercise the actual route handler modules against a real Postgres instance without a live Neon branch; see `docs/TESTING.md` §2. Unit tests for the Argon2id wrapper and JWT sign/verify/expiry. A handful of Playwright e2e checks cover what doesn't need a database (middleware's redirect, client-side validation, the server-error banner).
 
-**Docs:** `docs/FLOWS.md` §1–2 confirmed against the implemented behaviour.
+**Docs:** `docs/FLOWS.md` §1–2 corrected to match the implemented order (the rate limit is checked, and every attempt recorded, before the user lookup, not after); `docs/ARCHITECTURE.md` §4/§5.1 updated for the `access-token.ts`/`tokens.ts`/`cookie-names.ts` split (Edge runtime compatibility: importing the combined module from `middleware.ts` failed the build); `docs/TESTING.md` §2 and its acceptance-check table updated for how auth is actually tested.
 
 **Requirement IDs:** AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-6, LOG-1 (sign-in half).
 

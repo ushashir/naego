@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
 
-test("home page responds", async ({ page }) => {
+test("home page redirects a signed-out visitor to login", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBeLessThan(400);
-  await expect(page.getByRole("heading", { name: "Naego" })).toBeVisible();
+  expect(page.url()).toContain("/login");
+  await expect(page.getByRole("heading", { name: "Sign in to Naego" })).toBeVisible();
 });
 
 test("liveness endpoint responds ok", async ({ request }) => {

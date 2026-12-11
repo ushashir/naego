@@ -27,6 +27,8 @@ Integration tests spin up a throwaway `postgres:16` container per test run (not 
 
 This runs in CI (GitHub Actions has Docker available on its runners) and locally if the developer has Docker installed; `pnpm test:integration` skips with a clear message if Docker is unavailable, rather than failing confusingly.
 
+`lib/db.ts`'s Neon adapter cannot reach this container (confirmed by hand while building PR 3: it speaks Neon's own WebSocket proxy protocol, not plain Postgres wire protocol, and fails with a network error against anything else), so integration tests use a plain, unadapted `PrismaClient` (`tests/integration/helpers.ts`'s `createTestClient()`) instead of importing `lib/db.ts`'s client. For auth, this means the tests call the same `lib/auth/*` and `lib/db/audit.ts` functions the route handlers call, with the same sequence of Prisma operations, rather than sending an HTTP request to `/api/v1/auth/*` itself; the route handlers' own HTTP plumbing (cookies, request parsing, status codes) is checked by hand against a real Neon branch instead, following this project's own design (`docs/README.md`'s quick start runs even local dev against Neon, never a local database).
+
 ## 3. Seed fixtures
 
 `prisma/seed.ts` (the same script used for a real demo deploy) doubles as the integration test fixture: tests call it against the Testcontainers database to get the two seeded funds (Axa Mansard Savings, Providus Bank Savings) from `docs/PRD.md` §10 / the build spec's §7, with known, hand-checked totals. Using the same script for tests and demo data means a bug in the seed script is caught by tests immediately, instead of only being noticed when someone looks at the demo.
@@ -43,7 +45,7 @@ Each of these, from the product spec, is one or more automated tests:
 | Replaying a POST with the same `Idempotency-Key` creates one row | Integration test: POST twice with the same key and body, assert one row in the database and identical response bodies |
 | A viewer cannot read a fund they are not a member of | Integration test: create a viewer with no `FundMember` row, call `GET /funds/{id}` and `GET /funds/{id}/analytics`, assert 403 |
 | Every write appears in the audit log with before/after JSON; the app role cannot UPDATE or DELETE audit rows | Integration test: perform a write, assert a matching `AuditLog` row; separately, attempt a raw `UPDATE "AuditLog" ...` as `naego_app` and assert Postgres raises a permission error |
-| A reused refresh token revokes the chain | Integration test: log in, refresh once (rotating), then call refresh again with the now-stale first token, assert 401 and that the *second* (currently valid) token is also revoked afterward |
+| A reused refresh token revokes the chain | Integration test (`tests/integration/auth.test.ts`): build a two-link chain of RefreshToken rows exactly as `/auth/refresh` would, present the already-revoked first link, assert the whole chain ends up revoked and a `RefreshToken.reuseDetected` audit row is written |
 | Fresh clone → `pnpm install && pnpm db:migrate && pnpm db:seed && pnpm dev` works against a Neon dev branch | CI workflow job, run on a schedule and on changes to `prisma/`, against a real (free tier) Neon branch created for this purpose |
 
 ## 5. Coverage

@@ -38,3 +38,9 @@ export class ConflictError extends AppError {
     super(409, "https://naego.app/problems/conflict", message, detail);
   }
 }
+
+export class TooManyRequestsError extends AppError {
+  constructor(message = "Too many attempts. Try again shortly.") {
+    super(429, "https://naego.app/problems/too-many-requests", message);
+  }
+}

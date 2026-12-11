@@ -46,6 +46,35 @@ export function extractFundId(model: string, record: Row): string | null {
   return (record.fundId as string | undefined) ?? null;
 }
 
+type InsertAuditRowInput = {
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  fundId: string | null;
+  before: Row;
+  after: Row;
+  /** Overrides the ambient audit context's actor, e.g. a just-completed sign-in. */
+  actorUserId?: string | null;
+};
+
+async function insertAuditRow(tx: AuditLogWriter, input: InsertAuditRowInput): Promise<void> {
+  const ctx = getAuditContext();
+  await tx.auditLog.create({
+    data: {
+      actorUserId: input.actorUserId !== undefined ? input.actorUserId : ctx.actorUserId,
+      action: input.action,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      fundId: input.fundId,
+      beforeJson: input.before === null ? Prisma.DbNull : (toJsonSafe(input.before) as Prisma.InputJsonValue),
+      afterJson: input.after === null ? Prisma.DbNull : (toJsonSafe(input.after) as Prisma.InputJsonValue),
+      requestId: ctx.requestId,
+      ip: ctx.ip,
+      userAgent: ctx.userAgent,
+    },
+  });
+}
+
 export type RecordAuditInput = {
   model: string;
   kind: WriteKind;
@@ -55,38 +84,60 @@ export type RecordAuditInput = {
 };
 
 /**
- * Inserts one AuditLog row for a write a handler just made. Call this
- * with the SAME `tx` handle used for the write itself, inside one
- * `prisma.$transaction(async (tx) => { ...write...; await recordAudit(tx,
- * ...) })`, so the write and its audit row commit together or not at all
- * (ADR 0006). A client extension was tried first and rejected: Prisma's
- * query-extension `this`/`getExtensionContext(this)` does not expose
- * sibling model delegates in this version, and a closed-over client
- * reference is not transaction-scoped, so a nested insert through either
- * one survives a rolled-back transaction, verified by hand against a
- * real Postgres instance before writing this.
+ * Inserts one AuditLog row for a CRUD write a handler just made, with its
+ * action name derived from the model and the before/after shape (see
+ * classifyAction). Call this with the SAME `tx` handle used for the
+ * write itself, inside one `prisma.$transaction(async (tx) => {
+ * ...write...; await recordAudit(tx, ...) })`, so the write and its
+ * audit row commit together or not at all (ADR 0006). A client
+ * extension was tried first and rejected: Prisma's query-extension
+ * `this`/`getExtensionContext(this)` does not expose sibling model
+ * delegates in this version, and a closed-over client reference is not
+ * transaction-scoped, so a nested insert through either one survives a
+ * rolled-back transaction, verified by hand against a real Postgres
+ * instance before writing this.
  */
 export async function recordAudit(
   tx: AuditLogWriter,
   { model, kind, entityId, before, after }: RecordAuditInput,
 ): Promise<void> {
-  const ctx = getAuditContext();
-  const action = classifyAction(model, kind, before, after);
-  const fundId = extractFundId(model, after ?? before);
+  await insertAuditRow(tx, {
+    action: classifyAction(model, kind, before, after),
+    entityType: model,
+    entityId,
+    fundId: extractFundId(model, after ?? before),
+    before,
+    after: kind === "delete" ? null : after,
+  });
+}
 
-  await tx.auditLog.create({
-    data: {
-      actorUserId: ctx.actorUserId,
-      action,
-      entityType: model,
-      entityId,
-      fundId,
-      beforeJson: before === null ? Prisma.DbNull : (toJsonSafe(before) as Prisma.InputJsonValue),
-      afterJson:
-        kind === "delete" || after === null ? Prisma.DbNull : (toJsonSafe(after) as Prisma.InputJsonValue),
-      requestId: ctx.requestId,
-      ip: ctx.ip,
-      userAgent: ctx.userAgent,
-    },
+export type RecordRawAuditInput = {
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  fundId?: string | null;
+  before?: Row;
+  after?: Row;
+  actorUserId?: string | null;
+};
+
+/**
+ * Like recordAudit, but for events that aren't a plain CRUD write on one
+ * row and so don't fit classifyAction's naming, e.g. "SignIn.success" or
+ * "RefreshToken.reuseDetected" (docs/FLOWS.md sections 1-2): the caller
+ * names the action directly.
+ */
+export async function recordRawAudit(
+  tx: AuditLogWriter,
+  { action, entityType, entityId, fundId, before, after, actorUserId }: RecordRawAuditInput,
+): Promise<void> {
+  await insertAuditRow(tx, {
+    action,
+    entityType,
+    entityId,
+    fundId: fundId ?? null,
+    before: before ?? null,
+    after: after ?? null,
+    actorUserId,
   });
 }
