@@ -103,15 +103,17 @@ The dashboard renders CH-1 through CH-7's data as plain HTML tables rather than 
 
 ## PR 7: Users, roles, activity log
 
-**Scope:** `/admin/users` (create, promote, demote, deactivate, last-admin guard), `/admin/activity` log page with filters, a per-transaction history tab reusing the same list scoped to one entity.
+**Scope:** `GET,POST /users` and `PATCH /users/{id}` (create with a temporary password, promote, demote, deactivate, reactivate, last-admin guard), `/admin/users` UI; `GET /audit-logs` and the `/admin/activity` log page with filters; a per-transaction history tab reusing the same list scoped to one entity.
 
-**Files touched:** `app/api/v1/users/*`, `app/(app)/admin/users/`, `app/api/v1/audit-logs/*`, `app/(app)/admin/activity/`.
+**Files touched:** `lib/schemas/user.ts`, `lib/users/users.ts`, `app/api/v1/users/route.ts`, `app/api/v1/users/[userId]/route.ts`, `app/(app)/admin/users/*`, `lib/schemas/audit-log.ts`, `lib/audit/query.ts`, `app/api/v1/audit-logs/route.ts`, `app/(app)/admin/activity/page.tsx`, `app/(app)/funds/[fundId]/ledger/[transactionId]/history/page.tsx` (new), `app/(app)/funds/[fundId]/ledger/ledger-table.tsx` (added a "History" link per row), `app/page.tsx` (nav links to the new admin pages).
 
-**Tests:** integration test for the last-admin guard (attempt to demote/deactivate the only remaining admin, expect 409 or 400); integration test that a Viewer's `GET /audit-logs` only returns their own actions, while an Admin's returns everyone's.
+**The last-admin guard, as actually built:** `docs/PRD.md` section 5 says "the last active admin cannot demote or deactivate themselves." Read literally, that would still let one admin deactivate a *different* admin down to zero, which defeats the guard's own stated purpose ("stops a fund from being accidentally locked with no admin"). `updateUser` in `lib/users/users.ts` instead blocks any change, by anyone, that would bring the active-admin count to zero, checked by counting active admins excluding the one being changed.
 
-**Docs:** none expected.
+**A design choice that's also a security property:** `createUser`/`updateUser` never let a password hash reach an `AuditLog` row, even hashed; a `scrubPassword` helper strips it from both the before and after snapshot before `recordAudit` is called.
 
-**Requirement IDs:** AUTH-5, LOG-2, LOG-4.
+**Tests:** `tests/integration/users.test.ts` (7 tests): create with `mustChangePassword` set and the hash absent from its own audit row, duplicate email rejected, creation by a non-admin rejected, demoting or deactivating the only admin rejected, demoting an admin allowed once a second admin exists, promote + list. `tests/integration/audit-logs.test.ts` (2 tests): an admin sees every actor's rows; a viewer only ever sees their own, even when they explicitly ask for another user's `actorUserId` in the filter. `tests/e2e`: signed-out redirects for `/admin/users` and `/admin/activity`, matching the established pattern.
+
+**Requirement IDs:** AUTH-4, AUTH-5, LOG-2, LOG-4.
 
 ## PR 8: Earmarks, obligations, reconciliation
 

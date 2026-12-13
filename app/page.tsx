@@ -16,7 +16,17 @@ export default async function HomePage() {
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Naego</h1>
-        <SignOutButton />
+        <div className="flex items-center gap-4">
+          {session.role === "Admin" && (
+            <Link href="/admin/users" className="text-sm text-muted-foreground hover:underline">
+              Users
+            </Link>
+          )}
+          <Link href="/admin/activity" className="text-sm text-muted-foreground hover:underline">
+            Activity log
+          </Link>
+          <SignOutButton />
+        </div>
       </div>
 
       <div className="flex items-center justify-between">

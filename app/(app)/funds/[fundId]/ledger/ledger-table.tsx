@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatKobo, parseMoneyShortcut, koboToJson } from "@/lib/money";
 import { createTransactionAction, deleteTransactionAction } from "./actions";
@@ -118,6 +119,7 @@ export function LedgerTable({
                 <th className="p-2">Note</th>
                 <th className="p-2 text-right">Amount</th>
                 <th className="p-2 text-right">Balance</th>
+                <th className="p-2" />
                 {isAdmin && <th className="p-2" />}
               </tr>
             </thead>
@@ -131,6 +133,11 @@ export function LedgerTable({
                   <td className="p-2 text-muted-foreground">{t.note ?? ""}</td>
                   <td className="p-2 text-right">{formatKobo(BigInt(t.amount), currency)}</td>
                   <td className="p-2 text-right">{formatKobo(BigInt(t.runningBalance), currency)}</td>
+                  <td className="p-2 text-right">
+                    <Link href={`/funds/${fundId}/ledger/${t.id}/history`} className="text-sm text-muted-foreground hover:underline">
+                      History
+                    </Link>
+                  </td>
                   {isAdmin && (
                     <td className="p-2 text-right">
                       <Button type="button" variant="destructive" size="sm" onClick={() => onDelete(t)}>

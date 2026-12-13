@@ -80,7 +80,7 @@ Every error is an RFC 7807 Problem Details JSON body, `Content-Type: application
 | Method & path | Role | Notes |
 | --- | --- | --- |
 | `GET /users` | Admin | paginated |
-| `POST /users` | Admin | `{ email, displayName, role }` → temporary password, `mustChangePassword: true` |
+| `POST /users` | Admin | `{ email, temporaryPassword, role }` → `mustChangePassword: true`; the admin sets and shares the temporary password themselves (no email delivery in v1, AUTH-7 is P2) |
 | `PATCH /users/{id}` | Admin | role, `isActive`; blocked by the last-admin guard |
 
 ### Funds
