@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { Client } from "pg";
+import { softDeleteExtension } from "@/lib/db/soft-delete-extension";
 
 function databaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL;
@@ -10,6 +11,19 @@ function databaseUrl(): string {
 /** A vanilla Prisma client against the container, bypassing the Neon adapter (see lib/db.ts). */
 export function createTestClient(): PrismaClient {
   return new PrismaClient({ datasourceUrl: databaseUrl() });
+}
+
+/**
+ * The same, but with the soft-delete extension applied and cast back
+ * to the plain PrismaClient type, exactly as lib/db.ts's own `db`
+ * export does for the real app client (see the comment there). Use
+ * this for any code under test that relies on soft delete's automatic
+ * `deletedAt: null` filtering (e.g. lib/funds/*); use the plain
+ * createTestClient() when a test wants to see raw, unfiltered rows.
+ */
+export function createExtendedTestClient(): PrismaClient {
+  const client = new PrismaClient({ datasourceUrl: databaseUrl() }).$extends(softDeleteExtension);
+  return client as unknown as PrismaClient;
 }
 
 /** Connects as naego_app, exactly as the deployed app would, to test its actual grants. */

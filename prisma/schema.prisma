@@ -99,6 +99,7 @@ model Fund {
   id           String     @id @default(uuid(7)) @db.Uuid
   name         String
   institution  String?
+  description  String?
   currency     String     @default("NGN") @db.Char(3)
   style        FundStyle
   startDate    DateTime   @db.Date

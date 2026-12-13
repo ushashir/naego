@@ -1,0 +1,16 @@
+import { test, expect } from "@playwright/test";
+
+/**
+ * Only covers what doesn't need a live database or a signed-in session
+ * (see tests/e2e/login.spec.ts's comment): this sandbox has no live
+ * Neon branch, and signing a fake access-token cookie here would need
+ * the dev server under test to share a JWT_SECRET, which isn't
+ * guaranteed when Playwright reuses an already-running `pnpm dev`
+ * (playwright.config.ts's reuseExistingServer). The actual fund and
+ * contributor CRUD, authorization, and concurrency behavior is covered
+ * by tests/integration/funds.test.ts against real Postgres instead.
+ */
+test("redirects a signed-out visitor from a new-fund page to login, preserving the destination", async ({ page }) => {
+  await page.goto("/funds/new");
+  await expect(page).toHaveURL(/\/login\?next=%2Ffunds%2Fnew/);
+});

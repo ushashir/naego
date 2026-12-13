@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/db";
+import { db } from "@/lib/db";
 import { UnauthorizedError, ForbiddenError } from "@/lib/http/errors";
 import { ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_MS, verifyAccessToken, type AccessTokenPayload } from "./tokens";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "./cookie-names";
+import { assertFundAccess } from "./fund-access";
 
 export { ACCESS_COOKIE, REFRESH_COOKIE };
 
@@ -58,11 +59,6 @@ export async function requireAdmin(): Promise<AccessTokenPayload> {
 /** An Admin is implicitly a member of every fund (docs/adr/0007). */
 export async function requireFundMember(fundId: string): Promise<AccessTokenPayload> {
   const session = await requireUser();
-  if (session.role === "Admin") return session;
-
-  const membership = await prisma.fundMember.findUnique({
-    where: { fundId_userId: { fundId, userId: session.sub } },
-  });
-  if (!membership) throw new ForbiddenError();
+  await assertFundAccess(db, session, fundId);
   return session;
 }

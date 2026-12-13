@@ -85,6 +85,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         institution: { type: string, nullable: true }
+        description: { type: string, nullable: true }
         currency: { type: string, minLength: 3, maxLength: 3 }
         style: { type: string, enum: [PooledSavings, SharedWallet] }
         startDate: { type: string, format: date }

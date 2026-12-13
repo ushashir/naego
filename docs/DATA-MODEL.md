@@ -185,6 +185,7 @@ Index: on `userId`; on `tokenHash`.
 | --- | --- | --- | --- |
 | name | text | no | |
 | institution | text | yes | e.g. bank name |
+| description | text | yes | free text, shown on the fund's overview page |
 | currency | char(3) | no | ISO 4217, default `NGN` |
 | style | text | no | `PooledSavings` \| `SharedWallet` |
 | startDate | date | no | |
@@ -213,6 +214,8 @@ Unique on `(fundId, userId)`.
 | isActive | bool | no | default true |
 
 Unique on `(fundId, displayName)`.
+
+`isActive` and the generic soft delete (`deletedAt`, shared with every soft-deletable table, see section 5) cover two different situations, decided while building PR 4: `isActive = false` is a normal, reversible lifecycle event (someone stopped contributing but their past transactions still show, attributed to them, in the ledger and in historical analytics); `deletedAt` set is for undoing a mistake (a duplicate or wrongly-created row), which hides the contributor the same way any other soft-deleted row is hidden. A contributor edit (`PUT`) can toggle `isActive`; `DELETE` sets `deletedAt`.
 
 ### Earmark
 
