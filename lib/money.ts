@@ -16,6 +16,28 @@ export function parseMoneyInput(input: string): bigint | null {
   return BigInt(intPart) * 100n + BigInt(fracPart.padEnd(2, "0"));
 }
 
+const SHORTCUT_RE = /^(\d+)(?:\.(\d+))?\s*([km])$/i;
+
+/**
+ * Like parseMoneyInput, but also accepts a "100k" / "1.5m" shortcut
+ * (TXN-5) for quick-add: the suffixed number is naira (major units),
+ * multiplied out and converted to kobo with exact BigInt arithmetic
+ * (never a float), rounded to the nearest kobo if the input implies a
+ * fraction of one. Falls back to parseMoneyInput for anything without
+ * a k/m suffix.
+ */
+export function parseMoneyShortcut(input: string): bigint | null {
+  const trimmed = input.trim().replace(/,/g, "");
+  const shortcut = SHORTCUT_RE.exec(trimmed);
+  if (!shortcut) return parseMoneyInput(trimmed);
+
+  const [, intPart = "0", fracPart = "", suffix = "k"] = shortcut;
+  const multiplier = suffix.toLowerCase() === "k" ? 1_000n : 1_000_000n;
+  const scale = 10n ** BigInt(fracPart.length);
+  const numerator = BigInt(intPart + fracPart) * multiplier * 100n;
+  return (numerator + scale / 2n) / scale;
+}
+
 /** Formats kobo as a locale currency string for display, e.g. 150050n, "NGN" -> "₦1,500.50". */
 export function formatKobo(kobo: bigint, currency = "NGN"): string {
   const sign = kobo < 0n ? "-" : "";

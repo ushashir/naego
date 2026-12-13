@@ -14,3 +14,8 @@ test("redirects a signed-out visitor from a new-fund page to login, preserving t
   await page.goto("/funds/new");
   await expect(page).toHaveURL(/\/login\?next=%2Ffunds%2Fnew/);
 });
+
+test("redirects a signed-out visitor from a fund's ledger to login", async ({ page }) => {
+  await page.goto("/funds/00000000-0000-7000-8000-000000000000/ledger");
+  await expect(page).toHaveURL(/\/login\?next=/);
+});

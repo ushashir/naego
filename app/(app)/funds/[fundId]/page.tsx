@@ -35,11 +35,16 @@ export default async function FundOverviewPage({ params }: { params: Promise<{ f
             {fund.status === "Archived" && " · Archived"}
           </p>
         </div>
-        {session.role === "Admin" && (
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/funds/${fund.id}/settings`}>Settings</Link>
+        <div className="flex gap-2">
+          <Button asChild size="sm">
+            <Link href={`/funds/${fund.id}/ledger`}>Ledger</Link>
           </Button>
-        )}
+          {session.role === "Admin" && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/funds/${fund.id}/settings`}>Settings</Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       {fund.description && <p>{fund.description}</p>}
@@ -49,8 +54,7 @@ export default async function FundOverviewPage({ params }: { params: Promise<{ f
       </p>
 
       <p className="text-sm text-muted-foreground">
-        The ledger and dashboard for this fund aren&apos;t built yet; see{" "}
-        <code>docs/PLAN.md</code> (PR 5 and PR 6).
+        The analytics dashboard for this fund isn&apos;t built yet; see <code>docs/PLAN.md</code> (PR 6).
       </p>
     </main>
   );
