@@ -392,19 +392,21 @@ Attributed interest (optional, `settings.attributeInterest = true`): for each in
 
 ## 8. Analytics query, step by step
 
-`GET /api/v1/funds/{id}/analytics` runs one `$queryRaw` (in `lib/analytics/`) built from CTEs, so the KPI row, the charts and the contributor table are all derived from one consistent snapshot of the ledger, taken at the same instant:
+`GET /api/v1/funds/{id}/analytics` (`lib/analytics/query.ts`) resolves `from`/`to` query params to an actual date range (defaulting to the fund's `startDate` through today), then fetches every `Transaction`, `Contributor`, `Earmark`, `Obligation` and `Reconciliation` row for the fund with a handful of plain Prisma calls (one `findMany`/`findMany` each, no raw SQL), all inside one `db.$transaction([...], { isolationLevel: "RepeatableRead" })`. That isolation level is what gives the "one consistent snapshot" guarantee: every one of those queries sees the database exactly as it stood at the start of the transaction, so the KPI row, every chart and the contributor table can never disagree with each other even if a write commits concurrently.
 
-1. `fund_window` — resolves `from`/`to` query params to an actual date range (defaulting to the fund's `startDate` through today).
-2. `txns` — all non-deleted `Transaction` rows for the fund within that window, joined to `Contributor` for display name and colour.
-3. `core_balance` — running sum of Opening + Contribution + Interest − Withdrawal ± Adjustment, ordered by `valueDate`, giving the cumulative-balance series for CH-1.
-4. `earmark_balances` — grouped sum of EarmarkDeposit − EarmarkRelease per earmark, for the KPI row and CH-6.
-5. `by_contributor` — grouped Contribution aggregates (sum, count, avg, min, max with their dates, last payment date) per contributor, for the contributor table.
-6. `months_with_no_payment` — a generated series of months in the window, anti-joined against `by_contributor`'s months, to compute the "months with no payment" column without a loop in application code.
-7. `by_month` — grouped Contribution sum per contributor per month, for CH-2 and CH-4.
-8. `by_category` — grouped Withdrawal sum per category, for CH-7 (SharedWallet funds only).
-9. `obligations_open` — sum of open obligation balances, split into "owed to the fund" vs. "owed between contributors", for the KPI row and OBL-3.
+Phase 1 of this project sketched this as one `$queryRaw` built from nine CTEs instead. That was replaced, while building PR 6, with the design above, which gives the same per-request consistency guarantee through Postgres's own transaction isolation rather than by construction of a single query, is far simpler to get right, and is fully unit-testable without a database (see below). The CTE-by-CTE breakdown below is kept as a map of what each step of the computation does; read "CTE" as "a step of the pure function," not literal SQL.
 
-The route handler runs these as one query, maps the result rows into the typed response shape defined by the Zod schema in `lib/schemas/analytics.ts`, and that same schema is used by `zod-openapi` to generate the response shape documented in `docs/API.md`. The insights strip (§8 of `docs/PRD.md`) is generated in TypeScript from this same response, not with a second query, so it can never disagree with the numbers next to it.
+1. **Window** — `from`/`to` resolved to actual dates.
+2. **Running core/account balance** — walking every non-deleted transaction in `valueDate` order once, tracking a running core-balance total (Opening + Contribution + Interest − Withdrawal ± Adjustment) and a running per-earmark total; this produces CH-1's cumulative-balance series and, from its last value, the KPI row's core pot and account balance.
+3. **Earmark balances** — the running per-earmark totals above, for the KPI row and CH-6.
+4. **By contributor** — for each `Contributor`, their Contribution rows' sum, count, average (rounded to the nearest kobo, not truncated), largest/smallest with dates, and last payment date, for the contributor table.
+5. **Months with no payment** — every `Contributor`'s months-paid are built into one `contributorId -> month -> sum` map in a single pass (not, as an earlier version did, by re-filtering each contributor's rows once per month in the window — that measured ~280ms on its own at 10,000 rows, see `tests/integration/analytics-perf.test.ts`), then diffed against every month in the window.
+6. **By month** — the same map, read off directly for CH-2 and accumulated for CH-4, instead of a second pass over the transactions.
+7. **By category** — grouped Withdrawal sum per category, for CH-7 (SharedWallet funds).
+8. **Open obligations** — summed by whether `creditorContributorId` is null (owed to the fund) or not (owed between contributors), for the KPI row, the contributor table's owes/owed columns, and OBL-3.
+9. **Attributed interest** (only when `settings.attributeInterest` is true) — for each Interest transaction, each contributor's share of total contributions as of that transaction's `valueDate`, times the interest amount, summed per contributor.
+
+`lib/analytics/compute.ts` is the pure function doing all of this; `lib/analytics/query.ts` is the only part that touches the database. The insights strip (§8 of `docs/PRD.md`) is generated in TypeScript from this same computed response, not a second query, so it can never disagree with the numbers next to it. The home page's per-fund balance and last-activity date (`lib/analytics/summary.ts`) is a separate, cheaper calculation (it doesn't need the charts or the contributor table), since the home page runs it once per visible fund.
 
 ## 9. Seed data flags
 

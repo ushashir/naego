@@ -20,8 +20,8 @@ type TransactionRow = {
   earmarkId: string | null;
 };
 
-/** OpeningBalance/Contribution/Interest add, Withdrawal subtracts, Adjustment follows `direction`; earmark rows don't touch the core pot (docs/DATA-MODEL.md section 7). */
-function signedCoreAmount(t: Pick<TransactionRow, "type" | "amount" | "direction">): bigint {
+/** OpeningBalance/Contribution/Interest add, Withdrawal subtracts, Adjustment follows `direction`; earmark rows don't touch the core pot (docs/DATA-MODEL.md section 7). Exported for lib/analytics, which needs the same per-transaction core delta. */
+export function signedCoreAmount(t: Pick<TransactionRow, "type" | "amount" | "direction">): bigint {
   switch (t.type) {
     case "OpeningBalance":
     case "Contribution":

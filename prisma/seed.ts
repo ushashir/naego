@@ -11,6 +11,7 @@
  * row to, and LOG-1's guarantee is about real user actions, not fixture
  * loading.
  */
+import { fileURLToPath } from "node:url";
 import { hash } from "@node-rs/argon2";
 import { PrismaClient } from "@prisma/client";
 
@@ -32,8 +33,8 @@ function date(iso: string): Date {
   return new Date(`${iso}T00:00:00.000Z`);
 }
 
-async function seedAxaMansard(adminId: string) {
-  const fund = await prisma.fund.create({
+export async function seedAxaMansard(db: PrismaClient, adminId: string) {
+  const fund = await db.fund.create({
     data: {
       name: "Axa Mansard Savings",
       institution: "Axa Mansard",
@@ -51,10 +52,10 @@ async function seedAxaMansard(adminId: string) {
     },
   });
 
-  const bunmi = await prisma.contributor.create({
+  const bunmi = await db.contributor.create({
     data: { fundId: fund.id, displayName: "Bunmi", color: "#2563eb", createdBy: adminId },
   });
-  const usha = await prisma.contributor.create({
+  const usha = await db.contributor.create({
     data: { fundId: fund.id, displayName: "Usha", color: "#16a34a", createdBy: adminId },
   });
 
@@ -79,7 +80,7 @@ async function seedAxaMansard(adminId: string) {
   for (const row of monthly) {
     const valueDate = date(row.month);
     if (row.bunmi) {
-      await prisma.transaction.create({
+      await db.transaction.create({
         data: {
           fundId: fund.id,
           type: "Contribution",
@@ -92,7 +93,7 @@ async function seedAxaMansard(adminId: string) {
       });
     }
     if (row.usha) {
-      await prisma.transaction.create({
+      await db.transaction.create({
         data: {
           fundId: fund.id,
           type: "Contribution",
@@ -105,7 +106,7 @@ async function seedAxaMansard(adminId: string) {
       });
     }
     if (row.interest) {
-      await prisma.transaction.create({
+      await db.transaction.create({
         data: {
           fundId: fund.id,
           type: "Interest",
@@ -122,7 +123,7 @@ async function seedAxaMansard(adminId: string) {
   // total from the monthly table (3,675k). See docs/PRD.md section 10,
   // open question 1 - this is deliberately left as an open discrepancy
   // for the dashboard's insight strip to surface, not resolved here.
-  await prisma.reconciliation.create({
+  await db.reconciliation.create({
     data: {
       fundId: fund.id,
       asOfDate: date("2026-12-10"),
@@ -135,7 +136,7 @@ async function seedAxaMansard(adminId: string) {
   });
 
   if (SEED_RENT_EARMARK) {
-    const earmark = await prisma.earmark.create({
+    const earmark = await db.earmark.create({
       data: {
         fundId: fund.id,
         ownerContributorId: usha.id,
@@ -144,7 +145,7 @@ async function seedAxaMansard(adminId: string) {
       },
     });
 
-    await prisma.transaction.create({
+    await db.transaction.create({
       data: {
         fundId: fund.id,
         type: "EarmarkDeposit",
@@ -156,7 +157,7 @@ async function seedAxaMansard(adminId: string) {
         createdBy: adminId,
       },
     });
-    await prisma.transaction.create({
+    await db.transaction.create({
       data: {
         fundId: fund.id,
         type: "EarmarkDeposit",
@@ -168,7 +169,7 @@ async function seedAxaMansard(adminId: string) {
         createdBy: adminId,
       },
     });
-    await prisma.transaction.create({
+    await db.transaction.create({
       data: {
         fundId: fund.id,
         type: "EarmarkRelease",
@@ -183,7 +184,7 @@ async function seedAxaMansard(adminId: string) {
       },
     });
 
-    await prisma.obligation.create({
+    await db.obligation.create({
       data: {
         fundId: fund.id,
         debtorContributorId: usha.id,
@@ -197,8 +198,8 @@ async function seedAxaMansard(adminId: string) {
   }
 }
 
-async function seedProvidus(adminId: string) {
-  const fund = await prisma.fund.create({
+export async function seedProvidus(db: PrismaClient, adminId: string) {
+  const fund = await db.fund.create({
     data: {
       name: "Providus Bank Savings",
       institution: "Providus Bank",
@@ -218,7 +219,7 @@ async function seedProvidus(adminId: string) {
     },
   });
 
-  const bunmi = await prisma.contributor.create({
+  const bunmi = await db.contributor.create({
     data: { fundId: fund.id, displayName: "Bunmi", color: "#2563eb", createdBy: adminId },
   });
 
@@ -227,7 +228,7 @@ async function seedProvidus(adminId: string) {
   // date, consistent with how little granularity the source data has.
   const activityDate = date("2026-01-31");
 
-  await prisma.transaction.create({
+  await db.transaction.create({
     data: {
       fundId: fund.id,
       type: "OpeningBalance",
@@ -238,7 +239,7 @@ async function seedProvidus(adminId: string) {
     },
   });
 
-  await prisma.transaction.create({
+  await db.transaction.create({
     data: {
       fundId: fund.id,
       type: "Contribution",
@@ -259,7 +260,7 @@ async function seedProvidus(adminId: string) {
   ];
 
   for (const w of withdrawals) {
-    await prisma.transaction.create({
+    await db.transaction.create({
       data: {
         fundId: fund.id,
         type: "Withdrawal",
@@ -276,7 +277,7 @@ async function seedProvidus(adminId: string) {
   // "4,400 food refund, open" (build prompt section 7) doesn't say who
   // owes whom; read here as Bunmi, the fund's only known contributor,
   // owing the fund a refund for the food withdrawal above.
-  await prisma.obligation.create({
+  await db.obligation.create({
     data: {
       fundId: fund.id,
       debtorContributorId: bunmi.id,
@@ -302,17 +303,24 @@ async function main() {
     },
   });
 
-  await seedAxaMansard(admin.id);
-  await seedProvidus(admin.id);
+  await seedAxaMansard(prisma, admin.id);
+  await seedProvidus(prisma, admin.id);
 
   console.log(`Seeded admin user ${adminEmail} and two funds.`);
 }
 
-main()
-  .catch((err) => {
-    console.error(err);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+// Only run as the seed script itself (`pnpm db:seed`), not when
+// tests/integration/analytics.test.ts imports seedAxaMansard/
+// seedProvidus: importing used to also run this unconditionally,
+// which tried to create its own Neon-adapter-less PrismaClient and
+// failed with a (harmless but noisy) "DATABASE_URL not found" error.
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
+  main()
+    .catch((err) => {
+      console.error(err);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

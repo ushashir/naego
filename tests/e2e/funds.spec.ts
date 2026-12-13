@@ -19,3 +19,8 @@ test("redirects a signed-out visitor from a fund's ledger to login", async ({ pa
   await page.goto("/funds/00000000-0000-7000-8000-000000000000/ledger");
   await expect(page).toHaveURL(/\/login\?next=/);
 });
+
+test("redirects a signed-out visitor from a fund's dashboard to login", async ({ page }) => {
+  await page.goto("/funds/00000000-0000-7000-8000-000000000000");
+  await expect(page).toHaveURL(/\/login\?next=/);
+});
