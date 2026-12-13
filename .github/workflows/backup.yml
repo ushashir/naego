@@ -1,0 +1,23 @@
+name: Weekly database backup
+
+on:
+  schedule:
+    - cron: "0 4 * * 0" # Sundays at 04:00 UTC
+  workflow_dispatch: {}
+
+jobs:
+  pg_dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump the production database
+        run: |
+          pg_dump "$DATABASE_BACKUP_URL" --no-owner --no-privileges -Fc -f naego-backup.dump
+        env:
+          DATABASE_BACKUP_URL: ${{ secrets.DATABASE_BACKUP_URL }}
+
+      - name: Upload the dump as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: naego-backup-${{ github.run_id }}
+          path: naego-backup.dump
+          retention-days: 14

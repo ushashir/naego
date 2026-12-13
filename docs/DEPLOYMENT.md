@@ -62,7 +62,7 @@ Vercel Cron on the Hobby plan runs **at most once a day**, which is why cleanup 
 ## 6. Backups and restore drill
 
 - Neon's point-in-time restore window (7 days on the free tier) covers accidental data loss within that window; restoring creates a new branch at the chosen time, which is then promoted.
-- A weekly GitHub Actions workflow runs `pg_dump` against the production database (using a read-only connection string stored as a GitHub secret) and uploads the dump as a workflow artifact, kept for 14 days, as a second, longer-lived copy outside Neon itself.
+- A weekly GitHub Actions workflow (`.github/workflows/backup.yml`, Sundays 04:00 UTC, plus manual `workflow_dispatch`) runs `pg_dump` against the production database and uploads the dump as a workflow artifact, kept for 14 days, as a second, longer-lived copy outside Neon itself. Requires a GitHub repository secret `DATABASE_BACKUP_URL`: Neon's own read-only role's connection string (create a read-only role in Neon's console rather than reusing `naego_app`, so a compromised Actions run can't write).
 - **Restore drill** (run this after setting up backups, and periodically after): restore the latest `pg_dump` artifact into a scratch Neon branch, run `pnpm db:migrate` against it to confirm the dump is on a schema migrations can still apply to, and spot-check a fund's computed balance against a known value. Document the result in `docs/RUNBOOK.md`'s "restore from backup" entry each time it's run.
 
 ## 7. Cost on free tiers

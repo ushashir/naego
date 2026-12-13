@@ -157,12 +157,20 @@ The dashboard renders CH-1 through CH-7's data as plain HTML tables rather than 
 
 ## PR 10: Polish
 
-**Scope:** accessibility pass against `docs/SECURITY.md` §6 and `docs/UI.md` §5 (chart-as-table toggles, focus states, contrast check); dark mode; empty/error states from `docs/UI.md` §4; the daily cron cleanup job (`/api/cron/cleanup`, expiring idempotency keys and old sign-in attempts); the weekly backup GitHub Actions workflow (`docs/DEPLOYMENT.md` §6); a final pass over every doc for accuracy against the shipped code.
+**Scope:** daily cron cleanup job (`/api/cron/cleanup`, expiring idempotency keys and old sign-in attempts) plus its `vercel.json` schedule; weekly backup GitHub Actions workflow; an accessibility and empty-state audit; automatic dark mode; a final pass over every doc for accuracy against the shipped code.
 
-**Files touched:** `app/api/cron/cleanup/`, `.github/workflows/backup.yml`, scattered UI components for empty/error states and dark mode tokens.
+**Files touched:** `lib/cron/cleanup.ts` (new), `app/api/cron/cleanup/route.ts` (new), `vercel.json` (added the `crons` block), `.github/workflows/backup.yml` (new), `app/globals.css` (dark mode).
 
-**Tests:** a test that the cron handler rejects a request without the correct `CRON_SECRET`; a test that it actually deletes expired `IdempotencyKey`/old `SignInAttempt` rows and leaves unexpired ones.
+**Cron cleanup, as built:** the logic lives in `lib/cron/cleanup.ts#runCleanup(db, now)`, a plain function taking the client and clock as parameters (same testable-service pattern as every other `lib/*` module in this project), so the integration test doesn't need a running Vercel Function. The route is a thin wrapper: check `Authorization: Bearer <CRON_SECRET>`, 401 on mismatch, otherwise call `runCleanup` and log the counts. `IdempotencyKey` rows are pruned past their own stored `expiresAt`; `SignInAttempt` rows have no stored expiry, so anything older than a day is pruned - the rate limiter itself (`lib/auth/rate-limit.ts`) never looks back further than 60 seconds, so nothing that old is ever still relevant to a live check.
 
-**Docs:** every file in `docs/` gets a final read-through; `docs/RUNBOOK.md`'s backup-drill table gets its first real entry once the drill in `docs/DEPLOYMENT.md` §6 is run against this PR's new backup workflow.
+**A real test-isolation bug this PR's new test file exposed (the same shape as PR 9's):** `tests/integration/analytics-perf.test.ts` already had this fixed in PR 9; no new instance here, since `tests/integration/cron-cleanup.test.ts` follows the same "truncate at the start of each test" convention from the start.
 
-**Requirement IDs:** TXN-8 is explicitly out of scope even here (P2); everything else non-functional from `docs/PRD.md` §9 that hadn't already landed incidentally in earlier PRs.
+**Accessibility and empty states:** audited against `docs/SECURITY.md` and `docs/UI.md`'s empty-state list; every list-rendering component already null-checked for an empty state and every interactive element already kept a visible `focus-visible` ring (grepped for `outline-none` without a paired `focus-visible:ring` and found none) from the shadcn/ui primitives set up in PR 1, so no code changes were needed there. The "view chart as table" requirement (`docs/PRD.md`'s dashboard spec) doesn't apply: PR 6 built the dashboard as data tables directly rather than as charts rendered from `echarts-for-react`, a deviation from the original stack table already noted when PR 6 shipped - there is no chart to toggle away from.
+
+**Dark mode:** no toggle control; `app/globals.css` already had `.dark`-class CSS variables from the PR 1 shadcn/ui setup but nothing ever applied the class. Simplest option that satisfies the requirement: a `@media (prefers-color-scheme: dark)` block applies the same values to `:root` automatically, following the OS setting with no JS and no persisted preference, rather than building a switch. `.dark` itself is left in place for a possible future manual override.
+
+**Tests:** `tests/unit/cron-cleanup-auth.test.ts` (2 tests): rejects a request with no `Authorization` header, and one with the wrong secret. `tests/integration/cron-cleanup.test.ts` (2 tests): deletes expired `IdempotencyKey` rows and leaves unexpired ones; deletes `SignInAttempt` rows older than a day and leaves recent ones.
+
+**Docs:** `docs/DEPLOYMENT.md` §6 names the actual workflow file, its schedule, and the `DATABASE_BACKUP_URL` GitHub secret it needs (a Neon read-only role, not `naego_app`, so a compromised Actions run can't write). Every other doc re-read against the shipped code; no further corrections needed beyond what each PR already updated as it shipped. `docs/RUNBOOK.md`'s backup-drill table still has no real entry, since actually running the drill needs a live Neon project and a populated `DATABASE_BACKUP_URL` secret, neither of which exist in this sandbox; the table is ready for whoever runs the first real drill to fill in.
+
+**Requirement IDs:** TXN-8 stays explicitly out of scope (P2); everything else non-functional from `docs/PRD.md` §9 that hadn't already landed incidentally in earlier PRs.
