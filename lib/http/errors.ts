@@ -21,6 +21,13 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+/** For a business-rule 400 that Zod's own shape validation can't express, e.g. "the debtor and creditor can't be the same contributor." */
+export class ValidationError extends AppError {
+  constructor(message: string, detail?: string) {
+    super(400, "https://naego.app/problems/validation-error", message, detail);
+  }
+}
+
 export class ForbiddenError extends AppError {
   constructor(message = "You don't have access to this.") {
     super(403, "https://naego.app/problems/forbidden", message);

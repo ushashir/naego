@@ -5,6 +5,7 @@ import type {
   AnalyticsResponse,
   AnalyticsTxn,
   AnalyticsContributor,
+  AnalyticsObligation,
 } from "./types";
 
 function isoDate(d: Date): string {
@@ -79,11 +80,12 @@ export function computeAnalytics(input: ComputeAnalyticsInput): AnalyticsRespons
   const averageCoreBalance = coreSamples.length ? averageBigint(coreSamples.reduce((s, v) => s + v, 0n), coreSamples.length) : 0n;
   const effectiveYield = averageCoreBalance > 0n ? Number(interestEarned) / Number(averageCoreBalance) : null;
 
+  const remaining = (o: AnalyticsObligation) => o.amount - o.settledAmount;
   const openObligations = obligations.filter((o) => o.status !== "Settled");
-  const openObligationsToFund = openObligations.filter((o) => o.creditorContributorId === null).reduce((s, o) => s + o.amount, 0n);
+  const openObligationsToFund = openObligations.filter((o) => o.creditorContributorId === null).reduce((s, o) => s + remaining(o), 0n);
   const openObligationsBetweenContributors = openObligations
     .filter((o) => o.creditorContributorId !== null)
-    .reduce((s, o) => s + o.amount, 0n);
+    .reduce((s, o) => s + remaining(o), 0n);
 
   // --- totals by contributor, for share% and the contributor table ---
   const totalContributed = contributions.reduce((s, t) => s + t.amount, 0n);
@@ -109,8 +111,8 @@ export function computeAnalytics(input: ComputeAnalyticsInput): AnalyticsRespons
     const largest = mine.length ? mine.reduce((a, b) => (b.amount > a.amount ? b : a)) : null;
     const smallest = mine.length ? mine.reduce((a, b) => (b.amount < a.amount ? b : a)) : null;
     const lastPayment = mine.length ? mine.reduce((a, b) => (b.valueDate > a.valueDate ? b : a)) : null;
-    const owes = openObligations.filter((o) => o.debtorContributorId === c.id).reduce((s, o) => s + o.amount, 0n);
-    const owed = openObligations.filter((o) => o.creditorContributorId === c.id).reduce((s, o) => s + o.amount, 0n);
+    const owes = openObligations.filter((o) => o.debtorContributorId === c.id).reduce((s, o) => s + remaining(o), 0n);
+    const owed = openObligations.filter((o) => o.creditorContributorId === c.id).reduce((s, o) => s + remaining(o), 0n);
 
     return {
       contributorId: c.id,

@@ -44,6 +44,17 @@ export default async function FundOverviewPage({ params }: { params: Promise<{ f
           <Button asChild size="sm">
             <Link href={`/funds/${fund.id}/ledger`}>Ledger</Link>
           </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/funds/${fund.id}/earmarks`}>Earmarks</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/funds/${fund.id}/obligations`}>Obligations</Link>
+          </Button>
+          {session.role === "Admin" && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/funds/${fund.id}/reconciliation`}>Reconciliation</Link>
+            </Button>
+          )}
           {session.role === "Admin" && (
             <Button asChild variant="outline" size="sm">
               <Link href={`/funds/${fund.id}/settings`}>Settings</Link>

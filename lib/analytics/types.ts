@@ -27,6 +27,8 @@ export type AnalyticsObligation = {
   creditorContributorId: string | null;
   amount: bigint;
   status: string;
+  /** Sum of its ObligationSettlement rows; the remaining balance is `amount - settledAmount`. */
+  settledAmount: bigint;
 };
 
 export type AnalyticsReconciliation = {

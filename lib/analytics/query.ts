@@ -36,19 +36,20 @@ export async function getAnalytics(
       db.transaction.findMany({ where: { fundId }, orderBy: [{ valueDate: "asc" }, { id: "asc" }] }),
       db.contributor.findMany({ where: { fundId } }),
       db.earmark.findMany({ where: { fundId } }),
-      db.obligation.findMany({ where: { fundId } }),
+      db.obligation.findMany({ where: { fundId }, include: { settlements: true } }),
       db.reconciliation.findMany({ where: { fundId } }),
     ],
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
 
   const contributorsForCompute = query.contributorId ? contributors.filter((c) => c.id === query.contributorId) : contributors;
+  const obligationsForCompute = obligations.map((o) => ({ ...o, settledAmount: o.settlements.reduce((s, x) => s + x.amount, 0n) }));
 
   const result = computeAnalytics({
     transactions,
     contributors: contributorsForCompute,
     earmarks,
-    obligations,
+    obligations: obligationsForCompute,
     reconciliations,
     settings: fund.settings as FundSettings,
     from,

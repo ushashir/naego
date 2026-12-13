@@ -117,13 +117,21 @@ The dashboard renders CH-1 through CH-7's data as plain HTML tables rather than 
 
 ## PR 8: Earmarks, obligations, reconciliation
 
-**Scope:** `Earmark` CRUD and page (EAR-1/EAR-2), close-requires-zero-balance (EAR-3), CH-6; `Obligation` CRUD, settlement (OBL-1/OBL-2), net position (OBL-3); `Reconciliation` (RPT-3); CH-7 (spending by category) for SharedWallet funds.
+**Scope:** `Earmark` CRUD and page (EAR-1/EAR-2), close-requires-zero-balance (EAR-3); `Obligation` CRUD, settlement (OBL-1/OBL-2), net position (OBL-3); `Reconciliation` (RPT-3). CH-6 and CH-7 were already built in PR 6 (they only needed earmark/category data that already existed by then); this PR's own addition to analytics is fixing the KPI row's and the contributor table's open-obligation figures to subtract what's already been settled.
 
-**Files touched:** `app/api/v1/funds/[fundId]/earmarks/*`, `app/api/v1/funds/[fundId]/obligations/*`, `app/api/v1/funds/[fundId]/reconciliations/*`, corresponding `app/(app)/funds/[fundId]/earmarks/`, `.../obligations/`, `lib/analytics/` extended for CH-6/CH-7.
+**Files touched:** `lib/schemas/earmark.ts`, `lib/schemas/obligation.ts`, `lib/schemas/reconciliation.ts`, `lib/funds/earmarks.ts`, `lib/funds/obligations.ts`, `lib/funds/reconciliations.ts`, `app/api/v1/funds/[fundId]/earmarks/*`, `app/api/v1/funds/[fundId]/obligations/*`, `app/api/v1/funds/[fundId]/reconciliations/*`, `app/(app)/funds/[fundId]/earmarks/`, `.../obligations/`, `.../reconciliation/`, `lib/http/errors.ts` (added `ValidationError`, a 400 for a business rule Zod's shape validation can't express), `lib/analytics/types.ts` and `compute.ts` (obligation `settledAmount`).
 
-**Tests:** integration tests for `docs/FLOWS.md` §8–9 (reconciliation snapshot, settlement against the remaining balance, over-settlement rejected); EAR-3's zero-balance guard. This PR is also where the `SEED_RENT_EARMARK`-flagged seed data (Axa's "Usha's rent" earmark and its obligation) becomes visible in the UI for the first time; re-run the Axa acceptance numbers with the flag in each position to confirm which one the real statement matches, and record the answer in `docs/PRD.md` §10's open question 2.
+**A real bug this PR's own data exposed:** before `ObligationSettlement` existed, "open obligations" in the analytics KPI row and the contributor table's owes/owed columns used an obligation's full `amount` for anything not `Settled`. Once partial settlement is possible, that's wrong: a `PartiallySettled` obligation has *some* of its amount already paid off, so the open balance should be `amount - settledAmount`, not the full amount. Fixed in `lib/analytics/compute.ts` (a `remaining()` helper) and `lib/analytics/query.ts` (fetches each obligation's settlements and sums them).
 
-**Docs:** `docs/PRD.md` §10 open questions 1, 2, 4 revisited with real numbers once this PR can display them; update from "open" to "resolved" if the answer becomes clear.
+**OBL-3's "across funds," as actually built:** the per-fund net position (`lib/funds/obligations.ts#netPositionByContributor`) is a straightforward per-contributor sum of unsettled obligations within one fund. A true cross-fund rollup needs a stable identity for "the same person" across funds, which only exists for a contributor linked to a user account (`Contributor.userId`), and even then, summing a signed-in user's own linked contributor rows across every fund they can see was judged more complexity than the spec's "track who owes whom inside a fund" goal (section 4.1) calls for in v1. Left undone; noted here rather than silently dropped.
+
+**EAR-3, as actually built:** `closeEarmark` recomputes the earmark's deposit-minus-release balance itself from the ledger before closing, the same way `assertNoOverdraft` (PR 5) never trusts a client-supplied balance.
+
+**RPT-3, as actually built:** `createReconciliation` computes the fund's **core pot** as of the given date, not core-plus-earmarks. This matches the one reconciliation `prisma/seed.ts` already seeds for Axa (statement 3,680k vs. computed 3,675k, both core-pot figures); see `docs/PRD.md` section 10's open question 2 for the reasoning.
+
+**Tests:** `tests/integration/earmarks.test.ts` (4 tests): create, reject non-admin, reject closing with a non-zero balance, allow closing once deposits and releases net to zero. `tests/integration/obligations.test.ts` (5 tests): create, reject debtor === creditor, partial settlement moving status Open → PartiallySettled → Settled, reject over-settlement, and net position computed from the *remaining* balance. `tests/integration/reconciliations.test.ts` (2 tests): computed balance matches a known ledger, and only transactions up to the given date count. `tests/e2e`: signed-out redirects for the three new pages.
+
+**Docs:** `docs/PRD.md` section 10's open question 2 revisited (resolved as "on top of," matching what's seeded, with an honest caveat that this isn't verified against a real bank statement); `docs/DATA-MODEL.md` section 8 updated for the obligation `settledAmount` fix.
 
 **Requirement IDs:** EAR-1 through EAR-3, OBL-1 through OBL-3, RPT-3.
 

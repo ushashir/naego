@@ -34,3 +34,18 @@ test("redirects a signed-out visitor from the activity log to login", async ({ p
   await page.goto("/admin/activity");
   await expect(page).toHaveURL(/\/login\?next=/);
 });
+
+test("redirects a signed-out visitor from a fund's earmarks to login", async ({ page }) => {
+  await page.goto("/funds/00000000-0000-7000-8000-000000000000/earmarks");
+  await expect(page).toHaveURL(/\/login\?next=/);
+});
+
+test("redirects a signed-out visitor from a fund's obligations to login", async ({ page }) => {
+  await page.goto("/funds/00000000-0000-7000-8000-000000000000/obligations");
+  await expect(page).toHaveURL(/\/login\?next=/);
+});
+
+test("redirects a signed-out visitor from a fund's reconciliation page to login", async ({ page }) => {
+  await page.goto("/funds/00000000-0000-7000-8000-000000000000/reconciliation");
+  await expect(page).toHaveURL(/\/login\?next=/);
+});

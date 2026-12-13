@@ -110,9 +110,10 @@ Every error is an RFC 7807 Problem Details JSON body, `Content-Type: application
 
 | Method & path | Role | Notes |
 | --- | --- | --- |
-| `GET /funds/{id}/earmarks`, `POST`, `PUT` | member read, Admin write | |
-| `GET /funds/{id}/obligations`, `POST`, `PUT` | member read, Admin write | |
-| `POST /funds/{id}/obligations/{oid}/settlements` | Admin | `{ transactionId, amount }` |
+| `GET /funds/{id}/earmarks`, `POST`, `PUT` | member read, Admin write | list includes each earmark's current `balance` |
+| `POST /funds/{id}/earmarks/{eid}/close` | Admin | EAR-3: 409 unless deposits minus releases net to zero |
+| `GET /funds/{id}/obligations`, `POST` | member read, Admin write | list includes each obligation's `settledAmount`/`remainingAmount`; no `PUT` in v1, only create and settle (OBL-1/OBL-2 don't call for editing one after creation) |
+| `POST /funds/{id}/obligations/{oid}/settlements` | Admin | `{ transactionId, amount }`; 409 past the obligation's own amount |
 
 ### Analytics and reconciliation
 
