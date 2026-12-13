@@ -19,10 +19,14 @@ describe("analytics performance", () => {
 
   afterAll(async () => {
     await db.$disconnect();
-    await truncateAll();
   });
 
   it("stays well under 300ms at roughly 10,000 transactions", async () => {
+    // Matches every other integration test file's own beforeEach: this
+    // test can't assume it runs first (file order isn't guaranteed),
+    // so it clears any state a prior file left behind rather than
+    // relying on a hardcoded email being free.
+    await truncateAll();
     const admin = await db.user.create({ data: { email: "admin@example.com", passwordHash: await hash("x"), role: "Admin" } });
     const session: AccessTokenPayload = { sub: admin.id, role: "Admin", mustChangePassword: false };
     const fund = await db.fund.create({

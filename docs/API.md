@@ -103,8 +103,11 @@ Every error is an RFC 7807 Problem Details JSON body, `Content-Type: application
 | `PUT /funds/{id}/transactions/{tid}` | Admin | requires `If-Match` |
 | `DELETE /funds/{id}/transactions/{tid}` | Admin | `{ reason }` body; soft delete |
 | `POST /funds/{id}/transactions/{tid}/restore` | Admin | |
-| `POST /funds/{id}/transactions/import?dryRun=true\|false` | Admin | CSV body; dry run returns row-level errors and duplicate warnings without writing |
-| `GET /funds/{id}/transactions/export` | member | CSV, same filters as the list endpoint |
+| `POST /funds/{id}/transactions/import?dryRun=true\|false` | Admin | CSV body (`Content-Type: text/csv`); dry run (the default) returns row-level errors and duplicate warnings without writing |
+| `GET /funds/{id}/transactions/export` | member | CSV, same filters as the list endpoint, so an export can never disagree with the UI it came from |
+| `POST /funds/{id}/transactions/{tid}/receipt` | Admin | `multipart/form-data`, field `file`, 10 MB limit; replaces any existing receipt |
+| `GET /funds/{id}/transactions/{tid}/receipt` | member | streams the file; the real Blob URL is never exposed to the client |
+| `DELETE /funds/{id}/transactions/{tid}/receipt` | Admin | |
 
 ### Earmarks and obligations
 

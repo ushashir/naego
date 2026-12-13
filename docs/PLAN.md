@@ -137,13 +137,21 @@ The dashboard renders CH-1 through CH-7's data as plain HTML tables rather than 
 
 ## PR 9: Import, export, receipts
 
-**Scope:** CSV import with dry run (`docs/FLOWS.md` §6), CSV export (RPT-1) reusing the same filters as the ledger list, Vercel Blob receipt upload/download wired into the transaction form.
+**Scope:** CSV import with dry run (`docs/FLOWS.md` §6), CSV export (RPT-1) reusing the same filters and the same `listTransactions` call as the ledger list, Vercel Blob receipt upload/download wired into the ledger.
 
-**Files touched:** `app/api/v1/funds/[fundId]/transactions/import/*`, `.../export/*`, `lib/blob.ts` (or similar), ledger UI updated with an upload control and a receipt viewer.
+**Files touched:** `lib/csv.ts` (new: a minimal RFC 4180 reader/writer), `lib/funds/import.ts`, `lib/funds/export.ts`, `lib/blob.ts`, `lib/funds/transactions.ts` (`setTransactionReceipt`), `app/api/v1/funds/[fundId]/transactions/import/route.ts`, `.../export/route.ts`, `.../[transactionId]/receipt/route.ts`, `app/(app)/funds/[fundId]/ledger/import-panel.tsx` (new), `ledger-table.tsx` (a Receipt column with upload/view).
 
-**Tests:** integration tests for dry-run vs. commit (duplicate detection, row-level errors, that a committed import only writes rows marked `ok`); a test that an export's CSV, summed, matches the analytics endpoint's `totalContributed` for the same filters (so the two can never silently disagree).
+**Why a hand-written CSV reader/writer, not a dependency:** a plain `line.split(",")` breaks the moment a note or reason contains a comma, and this is genuinely little code to get right once (quoted fields, embedded commas/newlines, escaped `""`), covered by 10 unit tests (`tests/unit/csv.test.ts`) including a round-trip test.
 
-**Docs:** none expected.
+**CSV import, as actually built:** every row goes through the exact same `CreateTransactionSchema` a normal `POST` uses, after resolving a `contributorName` column against the fund's contributors and parsing `amount` with the same `parseMoneyShortcut` the quick-add form uses ("100k" means ₦100,000, not 100,000 kobo - consistent with every other money input in the app, never raw kobo in a human-facing CSV). Duplicate detection (fund + contributor + amount + date) checks both the existing ledger and earlier rows in the same file. `commitImport` re-parses from the raw CSV text rather than trusting a client-supplied preview back, so a dry run can never go stale by the time it's committed; it writes only a row marked `ok` and not a duplicate, each through the real `createTransaction` (same overdraft and audit guarantees as a normal API call).
+
+**Receipts, as actually built:** "private" turned out not to be a `@vercel/blob` access flag (`put()` only offers `access: "public"` at the storage layer) - privacy here comes from the application layer instead: a `Transaction.attachmentKey` stores only the blob's pathname, and the real Blob URL is never given to the browser. Upload and download both go through our own authenticated route handler (`requireAdmin`/`requireUser` + `assertFundAccess`, same as everywhere else), which talks to Blob server-side with `BLOB_READ_WRITE_TOKEN` and streams the file through. Re-uploading a receipt deletes the old blob first.
+
+**A real test-isolation bug this PR's new test files exposed:** `tests/integration/analytics-perf.test.ts` created its fixture admin with a hardcoded email and only cleaned up in `afterAll`, implicitly depending on being the first integration test file Vitest happens to run. Adding `tests/integration/import-export.test.ts` and `tests/integration/receipts.test.ts` (which, like every other integration test file, truncate at the *start* of their own tests) changed that implicit ordering enough to produce a real, reproducible unique-constraint failure. Fixed by giving `analytics-perf.test.ts` the same self-contained `truncateAll()` at the start of its own test that every other file already has, rather than relying on run order.
+
+**Tests:** `tests/unit/csv.test.ts` (10 tests). `tests/integration/import-export.test.ts` (4 tests): dry-run preview reports row-level errors and duplicates without writing anything; commit writes only `ok`, non-duplicate rows; a missing required column is rejected; an export's amount column, summed, matches `getAnalytics`'s `totalContributed` for the same fund (so the two can never silently disagree). `tests/integration/receipts.test.ts` (2 tests): the key-naming helper, and that setting/clearing `attachmentKey` is itself audited. No automated test exercises the real Vercel Blob network calls (`put`/`head`/`del`) themselves; that needs a real `BLOB_READ_WRITE_TOKEN` against an actual deployment, consistent with PR 3's note about login needing a real Neon branch.
+
+**Docs:** none needed; `docs/DEPLOYMENT.md` already documented `BLOB_READ_WRITE_TOKEN` in Phase 1.
 
 **Requirement IDs:** TXN-6, RPT-1.
 

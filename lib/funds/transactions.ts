@@ -292,3 +292,21 @@ export async function restoreTransaction(db: PrismaClient, session: AccessTokenP
     return restored;
   });
 }
+
+/** Points a transaction at its uploaded receipt's Blob key (or clears it); the upload/delete itself is lib/blob.ts's concern. */
+export async function setTransactionReceipt(
+  db: PrismaClient,
+  session: AccessTokenPayload,
+  fundId: string,
+  transactionId: string,
+  attachmentKey: string | null,
+) {
+  if (session.role !== "Admin") throw new ForbiddenError();
+  const existing = await requireTransaction(db, fundId, transactionId);
+
+  return db.$transaction(async (tx) => {
+    const updated = await tx.transaction.update({ where: { id: transactionId }, data: { attachmentKey, updatedBy: session.sub } });
+    await recordAudit(tx, { model: "Transaction", kind: "update", entityId: transactionId, before: existing, after: updated });
+    return updated;
+  });
+}

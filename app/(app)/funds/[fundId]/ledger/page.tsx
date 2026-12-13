@@ -10,6 +10,7 @@ import { parsePagination, parseSort } from "@/lib/http/pagination";
 import { TransactionFilterSchema } from "@/lib/schemas/transaction";
 import type { FundSettings } from "@/lib/schemas/fund";
 import { LedgerTable, type TransactionDTO } from "./ledger-table";
+import { ImportPanel } from "./import-panel";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -107,7 +108,12 @@ export default async function LedgerPage({
         <a href={`/funds/${fundId}/ledger`} className="text-sm text-muted-foreground underline">
           Clear filters
         </a>
+        <a href={`/api/v1/funds/${fundId}/transactions/export?${sp.toString()}`} className="ml-auto text-sm text-muted-foreground underline">
+          Export CSV
+        </a>
       </form>
+
+      {session.role === "Admin" && <ImportPanel fundId={fundId} />}
 
       <LedgerTable
         fundId={fundId}

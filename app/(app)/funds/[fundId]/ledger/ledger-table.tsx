@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ChangeEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatKobo, parseMoneyShortcut, koboToJson } from "@/lib/money";
@@ -20,6 +20,7 @@ export type TransactionDTO = {
   note: string | null;
   version: number;
   runningBalance: string;
+  attachmentKey: string | null;
 };
 
 type Contributor = { id: string; displayName: string };
@@ -120,6 +121,7 @@ export function LedgerTable({
                 <th className="p-2 text-right">Amount</th>
                 <th className="p-2 text-right">Balance</th>
                 <th className="p-2" />
+                <th className="p-2">Receipt</th>
                 {isAdmin && <th className="p-2" />}
               </tr>
             </thead>
@@ -137,6 +139,9 @@ export function LedgerTable({
                     <Link href={`/funds/${fundId}/ledger/${t.id}/history`} className="text-sm text-muted-foreground hover:underline">
                       History
                     </Link>
+                  </td>
+                  <td className="p-2">
+                    <ReceiptCell fundId={fundId} transaction={t} isAdmin={isAdmin} onChanged={() => router.refresh()} />
                   </td>
                   {isAdmin && (
                     <td className="p-2 text-right">
@@ -244,6 +249,50 @@ export function LedgerTable({
             {adding ? "Adding..." : "Add transaction"}
           </Button>
         </form>
+      )}
+    </div>
+  );
+}
+
+function ReceiptCell({
+  fundId,
+  transaction,
+  isAdmin,
+  onChanged,
+}: {
+  fundId: string;
+  transaction: TransactionDTO;
+  isAdmin: boolean;
+  onChanged: () => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const receiptUrl = `/api/v1/funds/${fundId}/transactions/${transaction.id}/receipt`;
+
+  async function onUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploading(true);
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch(receiptUrl, { method: "POST", body });
+    setUploading(false);
+    if (res.ok) onChanged();
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      {transaction.attachmentKey && (
+        <a href={receiptUrl} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground hover:underline">
+          View
+        </a>
+      )}
+      {isAdmin && (
+        <label className="cursor-pointer text-sm text-muted-foreground hover:underline">
+          {uploading ? "Uploading…" : transaction.attachmentKey ? "Replace" : "Upload"}
+          <input type="file" className="hidden" disabled={uploading} onChange={onUpload} />
+        </label>
       )}
     </div>
   );
